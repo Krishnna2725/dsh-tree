@@ -5,15 +5,24 @@ const stage = $('stage'), tree = $('tree'), air = $('air');
 // stretch whole columns of a bitmap). WebGL is used for the tree; particles stay 2D.
 const gl = tree.getContext('webgl',{alpha:true,premultipliedAlpha:true,antialias:true,preserveDrawingBuffer:true});
 const canopy = gl ? null : tree.getContext('2d'), sky = air.getContext('2d');
+const lighting = createCanopyLight($('canopy-light-air'), $('canopy-light-leaves'), tree, $('foreground-layer'));
+const rainWash = createRainWash($('rain-wash'));
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-const modes = {calm: '静止', wind: '阵风', rain: '下雨', snow: '下雪'};
-const duration = {wind: 4.5, rain: 8.5, snow: 11};
+const modes = {calm: '静止', wind: '阵风', rain: '下雨', rainLegacy: '旧版雨', snow: '下雪', snowLegacy: '旧版雪', dusk: '晚霞', night: '月夜'};
+const duration = {wind: 4.5, rain: rainSeekWindow, rainLegacy: rainTestDuration, snow: snowSeekWindow, snowLegacy: snowTestDuration, dusk: 180, night: 180};
+const endlessModes = new Set(['rain', 'snow', 'dusk', 'night']);
 const rows = [
   {name:'back', gain:.49, lag:.20, speed:.88},
   {name:'middle', gain:.74, lag:.12, speed:1.15},
   {name:'front', gain:1, lag:0, speed:1}
 ];
 const embeddedImages = __CANOPY_TEXTURES__;
+const weatherArt = __WEATHER_ART__;
+const sharedWashImage = new Image();
+sharedWashImage.src = weatherArt.rain.wash;
+const weatherCache = new Map();
+let activeArtwork, defaultArtwork;
+let selection=0, pendingMode=null, artworkError='';
 const layerImages = rows.map(row => { const img = new Image(); img.src = embeddedImages[row.name]; return img; });
 const clamp = (v,a=0,b=1) => Math.max(a,Math.min(b,v));
 const smooth = v => {const k=clamp(v);return k*k*(3-2*k);};
@@ -25,6 +34,9 @@ let detail=true;
 let intensity=.64, density=.58, leaf=1.4, mode='calm', elapsed=0, playing=false, paused=false;
 let sizeScale=2;let lastTime=0, request=0, timer=0, airDrawn=false, particles=[];
 let previousBend=[NaN,NaN,NaN];
+let previousArtwork, previousBrush=false;
+let brushLast=0, brushAccumulator=0;
+const brush=createCanopyBrush(7);
 const sourceW=1618, sourceH=972, artDepth=836;
 
 function resize(){
@@ -45,6 +57,7 @@ function resize(){
   const x=width-reserve-w;
   scene={width,height,dpr,w,h,x,depth,airLeft:Math.max(0,x-w*.24),airRight:Math.min(width-reserve+12,x+w*1.02)};
   previousBend=[NaN,NaN,NaN];
+  brush.clear();
   if(loaded) paint();
 }
 
@@ -166,16 +179,35 @@ function leafPressure(t,index){
     return clamp(Math.max(0,strength)*.91,0,1.3);
   }
   const {lag,speed}=rows[index];
-  return clamp(Math.abs(weatherPressure((t-lag*1.5)*speed)),0,1.3);
+  const base=Math.abs(weatherPressure((t-lag*1.5)*speed));
+  // In heavier rain, raindrops striking foliage add subtle organic wet leaf-shiver.
+  if(plan?.continuousRain){
+    const fall=continuousRainfallAt(t,plan.seed);
+    const impact=smooth((fall-.28)/.55)*(.022+.032*fall)*(.55+.45*Math.sin(t*3.1+index*2.1));
+    return clamp(base+impact,0,1.3);
+  }
+  return clamp(base,0,1.3);
 }
 
 let plan=null;
 function makePlan(kind){
   if(kind==='wind')return makeWind();
-  const pulses=[];
   if(kind==='rain'){
+    return {continuousRain:true,seed:random()*24,pulses:[],drift:random()*Math.PI*2};
+  }
+  if(kind==='snow'){
+    return {continuousSnow:true,seed:random()*24,pulses:[],drift:random()*Math.PI*2};
+  }
+  if(kind==='dusk'){
+    return {continuousDusk:true,seed:random()*24,pulses:[],drift:random()*Math.PI*2};
+  }
+  if(kind==='night'){
+    return {continuousNight:true,seed:random()*24,pulses:[],drift:random()*Math.PI*2};
+  }
+  const pulses=[];
+  if(kind==='rainLegacy'){
     for(let i=0;i<3;i++)pulses.push({t0:i*2.15+random()*1.3,rise:.9+random()*.8,fall:1.05+random()*.9,over:.05+random()*.1,amp:.13+random()*.09});
-  }else if(kind==='snow'){
+  }else if(kind==='snowLegacy'){
     pulses.push({t0:.35+random()*.8,rise:1.2+random()*.9,fall:1.3+random()*.9,over:.03+random()*.05,amp:.085+random()*.06});
     if(random()<.4)pulses.push({t0:4.2+random()*2.4,rise:1.1+random()*.8,fall:1.2+random()*.8,over:.02,amp:.06+random()*.05});
   }
@@ -193,6 +225,41 @@ function pulseAt(t,q){
 }
 function weatherPressure(t){
   if(t<=0||!plan)return 0;
+  if(plan.continuousRain){
+    const fall=continuousRainfallAt(t,plan.seed);
+    // Water-weight sag: heavier rain gently weighs down soaked flexible tips.
+    const wetSag=(.018+.062*fall)*smooth(t/2.6);
+    // Slow, unhurried damp breeze swells coupled to shower intensity.
+    const breezeAmp=.022+.090*fall;
+    const wave=.58*Math.sin(t*.36+plan.drift)+.27*Math.sin(t*.68+plan.drift*1.7)+.15*Math.sin(t*1.18-plan.drift*.6);
+    const gust=smooth(Math.sin(t*.11+plan.drift*.8)*.75+.25);
+    const sway=smooth(t/2.4)*breezeAmp*(.35+.65*gust)*(.50+.50*wave);
+    const tremor=.010*(.3+.7*fall)*Math.sin(t*3.2+plan.drift)*Math.sin(t*1.1+plan.drift*1.3);
+    return wetSag+sway+tremor;
+  }
+  if(plan.continuousSnow){
+    const fall=continuousSnowfallAt(t,plan.seed);
+    const cover=snowCoverAt(t,plan.seed);
+    // Settled snow weight gently lowers flexible boughs as snow accumulates.
+    const snowSag=(.012+.054*cover)*smooth(t/2.4);
+    const breezeAmp=.016+.056*fall;
+    const wave=.60*Math.sin(t*.28+plan.drift)+.26*Math.sin(t*.53+plan.drift*1.6)+.14*Math.sin(t*.94-plan.drift*.5);
+    const gust=smooth(Math.sin(t*.09+plan.drift*.7)*.75+.25);
+    const sway=smooth(t/2.4)*breezeAmp*(.35+.65*gust)*(.48+.52*wave);
+    return snowSag+sway;
+  }
+  if(plan.continuousDusk){
+    const breezeAmp=.035+.060*(.5+.5*Math.sin(t*.09+plan.drift));
+    const wave=.58*Math.sin(t*.34+plan.drift)+.28*Math.sin(t*.62+plan.drift*1.5)+.14*Math.sin(t*1.08-plan.drift*.7);
+    const gust=smooth(Math.sin(t*.12+plan.drift*.8)*.7+.3);
+    return smooth(t/2.2)*breezeAmp*(.35+.65*gust)*(.48+.52*wave);
+  }
+  if(plan.continuousNight){
+    const breezeAmp=.020+.035*(.5+.5*Math.sin(t*.07+plan.drift));
+    const wave=.62*Math.sin(t*.26+plan.drift)+.25*Math.sin(t*.49+plan.drift*1.4)+.13*Math.sin(t*.86-plan.drift*.6);
+    const gust=smooth(Math.sin(t*.08+plan.drift*.6)*.7+.3);
+    return smooth(t/2.4)*breezeAmp*(.35+.65*gust)*(.48+.52*wave);
+  }
   let value=0;
   for(const pulse of plan.pulses)value+=pulse.amp*pulseAt(t,pulse);
   // A small wobble scaled by the current travel keeps two equal gusts from reading identical,
@@ -244,12 +311,20 @@ const woodPaths = [
   ]
 ];
 const woodSegments = woodPaths.map(paths=>paths.flatMap(path=>path.slice(1).map((p,i)=>[path[i],p])));
+// Legacy photographed rain plate has its own painted forks.
+const legacyRainWoodPaths = [
+  [[1615,0,25],[1571,35,24],[1496,88,22],[1441,124,20],[1388,160,18],
+    [1321,228,17],[1266,289,15],[1211,338,13],[1146,385,10],[1082,431,7]],
+  [[1504,83,12],[1406,116,10],[1332,138,9],[1241,145,8],[1179,173,7],[1048,236,6]],
+  [[1178,167,8],[1115,228,7],[1073,279,6],[1022,323,5],[981,341,5],[903,331,4]]
+];
+const legacyRainWood = legacyRainWoodPaths.flatMap(path=>path.slice(1).map((p,i)=>[path[i],p]));
 
-function foliageFlex(u,v,index){
-  if(u<.63 || v>.46)return 1;
+function foliageFlex(u,v,index,legacyRain=false){
+  if(u<(legacyRain?.52:.63) || v>.46)return 1;
   const x=u*sourceW, y=v*sourceH;
   let flexibility=1;
-  for (const [[ax,ay,ar],[bx,by,br]] of woodSegments[index]){
+  for (const [[ax,ay,ar],[bx,by,br]] of legacyRain ? legacyRainWood : woodSegments[index]){
     const dx=bx-ax, dy=by-ay;
     const t=clamp(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy));
     const distance=Math.hypot(x-ax-t*dx,y-ay-t*dy);
@@ -270,10 +345,12 @@ float woodFalloff(vec2 p,vec3 a,vec3 b){
   return smoothstep(r,r+${(32/sourceH).toFixed(7)},length(p-a.xy-v*t));
 }
 float foliageFlex(vec2 uv,float layer){
-  if(uv.x<0.63 || uv.y>0.46)return 1.0;
+  if(uv.x<(u_legacy>0.5?0.52:0.63) || uv.y>0.46)return 1.0;
   vec2 p=vec2(uv.x*${(sourceW/sourceH).toFixed(7)},uv.y);
   float flex=1.0;
-  if(layer<1.0){
+  if(u_legacy>0.5){
+${body(legacyRainWood)}
+  }else if(layer<1.0){
 ${body(woodSegments[0])}
   }else if(layer<4.0){
 ${body(woodSegments[1])}
@@ -289,11 +366,20 @@ const FS=`
 precision mediump float;
 varying vec2 v_uv;
 uniform sampler2D u_tex;
+uniform sampler2D u_dryTex;
 uniform float u_bend;    // the same bend value the column renderer used
 uniform float u_amp;     // leaf-cluster wobble, in layer-relative units
 uniform float u_time;
 uniform float u_seed;
 uniform float u_detail;
+uniform float u_rain;
+uniform float u_legacy;
+uniform float u_snowMode;
+uniform float u_snowCover;
+uniform float u_dusk;
+uniform float u_night;
+uniform float u_lightOn;
+${branchBrushGLSL()}
 ${woodMaskGLSL()}
 // Feathered local patches keep each selected cluster moving around its own
 // attachment point while blending it back into the original painted layer.
@@ -309,6 +395,9 @@ vec2 patchTurn(vec2 uv, vec2 center, vec2 radius, vec2 pivot, float angle){
 }
 void main(){
   vec2 uv=v_uv;
+  // Move the weather-deformed crown with one shared branch displacement.
+  // Applying it before the texture lookup keeps overlapping plates together.
+  if (u_brushing > .5) uv-=branchPush(uv);
   // Bend around the rooted upper-right end. Moving the image vertically,
   // instead of stretching each column, keeps the painted leaves in shape.
   float free=clamp(1.0-uv.x,0.0,1.0);
@@ -340,9 +429,69 @@ void main(){
   vec2 q=(src-center)/(cellSize*.72);
   float mask=1.0-smoothstep(.45,1.0,length(q));
   src+=mask*gust*vec2(.0025*flutter*${horizontalLeafMotion},.0015*pulse);
-  gl_FragColor=texture2D(u_tex,clamp(src,0.0,1.0));
+  src=clamp(src,0.0,1.0);
+  vec4 col=texture2D(u_tex,src);
+  if (u_snowMode > 0.5) {
+    // Gradual physical snow accumulation + per-branch interactive snow shedding (拂枝抖雪).
+    // Thick snow ridges settle slightly earlier; brushing sheds snow cleanly down to cool winter leaves.
+    vec4 dryCol=texture2D(u_dryTex,src);
+    vec3 coolDry=vec3(dryCol.r*0.94,dryCol.g*0.91,min(dryCol.a,dryCol.b*1.09+0.025*dryCol.a));
+    float whiteness=clamp((min(col.r,min(col.g,col.b))-coolDry.b)*1.65+clamp(col.a-dryCol.a,0.0,1.0)*0.75,0.0,1.0);
+    float shed=branchSnowShed(src);
+    float effCover=clamp(u_snowCover*(1.0-shed*0.90),0.0,1.0);
+    float ridge=smoothstep(0.15,0.95,whiteness);
+    float isSnow=smoothstep(0.08,0.30,whiteness);
+    float snowAmt=smoothstep(0.0,0.96,effCover*(0.72+0.42*ridge))*smoothstep(0.0,0.14,effCover);
+    float settle=mix(0.35+0.65*effCover,snowAmt,isSnow);
+    col=mix(vec4(coolDry,dryCol.a),col,settle);
+  } else if (u_rain > 0.01 && col.a > 0.02) {
+    // Restrained dynamic overcast sky-sheen on rain-facing upper rims and moving leaf planes.
+    // Paper-grained and motion-coupled so dampness breathes without harsh static gloss.
+    float aboveA=texture2D(u_tex,clamp(src-vec2(0.0,0.0042),0.0,1.0)).a;
+    float topRim=clamp(col.a-aboveA,0.0,1.0);
+    float breezeWave=sin(src.x*15.0-u_time*1.35+src.y*8.5+u_seed);
+    float tiltCatch=smoothstep(-0.35,0.85,breezeWave*0.55+pulse*0.45*clamp(gust*2.2,0.2,1.0));
+    float grain=0.65+0.35*fract(sin(dot(floor(src*vec2(260.0,156.0)),vec2(12.9898,78.233)))*43758.5453);
+    float depthScale=u_seed<1.0?0.42:(u_seed<4.0?0.78:1.0);
+    float sheen=u_rain*depthScale*grain*(topRim*(0.11+0.13*tiltCatch)+0.028*tiltCatch*flex);
+    vec3 skyTint=vec3(0.74,0.83,0.95);
+    col.rgb=min(vec3(col.a),col.rgb+skyTint*sheen*col.a);
+  } else if (u_dusk > 0.5 && col.a > 0.01) {
+    // Low-angle sunset lighting from upper-left: warm translucent amber/coral rim light
+    // and plum-sepia shadows matching the dusk concept painting.
+    vec3 rgb=col.rgb/col.a;
+    float sunAboveA=texture2D(u_tex,clamp(src+vec2(-0.0048,-0.0024),0.0,1.0)).a;
+    float sunEdge=clamp(col.a-sunAboveA,0.0,1.0);
+    float sunExposure=smoothstep(0.95,0.10,src.x*0.78+src.y*0.26);
+    float breezeWave=sin(src.x*13.0-u_time*1.2+src.y*7.0+u_seed);
+    float shimmer=smoothstep(-0.35,0.90,breezeWave*0.55+pulse*0.45*clamp(gust*2.0,0.2,1.0));
+    float depthScale=u_seed<1.0?0.55:(u_seed<4.0?0.82:1.0);
+    vec3 shadowTone=vec3(rgb.r*0.84+0.04,rgb.g*0.64+0.01,rgb.b*0.74+0.05);
+    vec3 litTone=mix(shadowTone,vec3(min(1.0,rgb.r*1.12+0.06),min(1.0,rgb.g*0.95+0.03),rgb.b*0.74),sunExposure);
+    vec3 rimGlow=vec3(1.0,0.72,0.40)*(sunEdge*(0.24+0.18*shimmer)+0.065*shimmer*flex)*sunExposure*depthScale;
+    vec3 subsurface=vec3(0.96,0.48,0.24)*(0.12*flex*sunExposure*(0.65+0.35*shimmer));
+    vec3 outRgb=mix(shadowTone,litTone+rimGlow+subsurface,u_lightOn);
+    col.rgb=clamp(outRgb,0.0,1.0)*col.a;
+  } else if (u_night > 0.5 && col.a > 0.01) {
+    // Moonlit autumn night from upper-left: hushed wine-crimson & bronze foliage
+    // with cool pale silver-celadon rim highlights on upper-left edges and bark ridges.
+    vec3 rgb=col.rgb/col.a;
+    float moonAboveA=texture2D(u_tex,clamp(src+vec2(-0.0048,-0.0030),0.0,1.0)).a;
+    float moonEdge=clamp(col.a-moonAboveA,0.0,1.0);
+    float moonExposure=smoothstep(0.96,0.08,src.x*0.72+src.y*0.42);
+    float breezeWave=sin(src.x*14.0-u_time*1.05+src.y*8.0+u_seed);
+    float glint=smoothstep(-0.30,0.88,breezeWave*0.50+pulse*0.50*clamp(gust*2.0,0.2,1.0));
+    float depthScale=u_seed<1.0?0.48:(u_seed<4.0?0.78:1.0);
+    vec3 nightBase=vec3(rgb.r*0.54+0.02,rgb.g*0.48+0.03,rgb.b*0.64+0.08);
+    vec3 nightShadow=mix(nightBase,vec3(0.08,0.12,0.22),0.36*(1.0-moonExposure));
+    vec3 silverRim=vec3(0.74,0.86,0.98)*(moonEdge*(0.28+0.20*glint)+0.055*glint*flex)*moonExposure*depthScale;
+    vec3 coolSheen=vec3(0.46,0.62,0.84)*(0.06*flex*moonExposure);
+    vec3 outRgb=mix(nightShadow,nightShadow+silverRim+coolSheen,u_lightOn);
+    col.rgb=clamp(outRgb,0.0,1.0)*col.a;
+  }
+  gl_FragColor=col;
 }`;
-let gpu=null, textures=[];
+let gpu=null;
 if(gl){
   try{
     const compile=(type,source)=>{
@@ -366,15 +515,16 @@ if(gl){
     gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);   // matches premultiplied output
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
     const U={};
-    for(const name of ['u_rect','u_size','u_tex','u_bend','u_amp','u_time','u_seed','u_detail'])U[name]=gl.getUniformLocation(program,name);
+    for(const name of ['u_rect','u_size','u_tex','u_dryTex','u_bend','u_amp','u_time','u_seed','u_detail',
+      'u_branches[0]','u_snowShed[0]','u_brushing','u_rain','u_legacy','u_snowMode','u_snowCover','u_dusk','u_night','u_lightOn'])U[name]=gl.getUniformLocation(program,name);
     gpu={program,U};
   }catch(error){console.warn('WebGL canopy unavailable',error);gpu=null;}
 }
 stage.dataset.renderer=gpu?'webgl':'canvas2d';
 
-function uploadCanopyTextures(){
-  if(!gpu)return;
-  layerImages.forEach(img=>{
+function uploadCanopyTextures(images){
+  if(!gpu)return [];
+  return images.map(img=>{
     const texture=gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D,texture);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
@@ -382,23 +532,77 @@ function uploadCanopyTextures(){
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-    textures.push(texture);
+    return texture;
   });
 }
+
+function loadWeatherArtwork(kind){
+  if(weatherCache.has(kind))return weatherCache.get(kind);
+  function load(src){
+    return new Promise((resolve,reject)=>{
+      const image=new Image();
+      image.onload=()=>resolve(image);
+      image.onerror=()=>reject(new Error('天气图层读取失败'));
+      image.src=src;
+    });
+  }
+  const paths=weatherArt[kind];
+  const promise=Promise.all([
+    Promise.all(rows.map(row=>load(paths[row.name]))),
+    load(paths.atlas),
+    paths.wash?load(paths.wash):null,
+  ]).then(([pieces,atlas,wash])=>{
+    if(pieces.some(image=>image.naturalWidth!==sourceW||image.naturalHeight!==sourceH)||
+      atlas.naturalWidth!==1261||atlas.naturalHeight!==1247){
+      throw new Error('天气图层尺寸与原画坐标不一致');
+    }
+    const rain=kind==='rain'||kind==='rainLegacy';
+    const snow=kind==='snow';
+    const legacy=kind==='rainLegacy';
+    const sites=scanCanopyWeather(pieces,sourceW,sourceH,artDepth,(u,v,layer)=>foliageFlex(u,v,layer,legacy),rain,legacy?5:10);
+    return {
+      images:pieces,atlas,wash,textures:uploadCanopyTextures(pieces),hit:sites.hit,
+      rain:rain?createCanopyWeather($('weather-layer'),sites,legacy):null,
+      snow:snow?createCanopySnow($('weather-layer'),sites):null,
+    };
+  });
+  weatherCache.set(kind,promise);
+  promise.catch(()=>weatherCache.delete(kind));
+  return promise;
+}
+
 function drawCanopyGL(bends,press){
   const {x,w,h,dpr}=scene, U=gpu.U;
   gl.clearColor(0,0,0,0);
   gl.clear(gl.COLOR_BUFFER_BIT);
   gl.uniform2f(U.u_size,tree.width,tree.height);
   gl.uniform1i(U.u_tex,0);
-  gl.activeTexture(gl.TEXTURE0);
-  layerImages.forEach((img,index)=>{
-    gl.bindTexture(gl.TEXTURE_2D,textures[index]);
+  gl.uniform1i(U.u_dryTex,1);
+  const legacyRain=mode==='rainLegacy';
+  const rainFlow=mode==='rain'?continuousRainfallAt(elapsed,plan?.seed||0):0;
+  const rainWet=mode==='rain'?((playing||paused)?(.26+.74*rainFlow):.28):0;
+  const isNewSnow=mode==='snow';
+  const snowCover=isNewSnow?snowCoverAt(elapsed,plan?.seed||0):0;
+  gl.uniform1f(U.u_rain,rainWet);
+  gl.uniform1f(U.u_legacy,Number(legacyRain));
+  gl.uniform1f(U.u_snowMode,Number(isNewSnow));
+  gl.uniform1f(U.u_snowCover,snowCover);
+  gl.uniform1f(U.u_dusk,Number(mode==='dusk'));
+  gl.uniform1f(U.u_night,Number(mode==='night'));
+  gl.uniform1f(U.u_lightOn,Number($('light').checked));
+  gl.uniform1f(U.u_brushing,Number(brush.painted));
+  gl.uniform3fv(U['u_branches[0]'],brush.paintedAngles);
+  gl.uniform3fv(U['u_snowShed[0]'],brush.snowShed);
+  activeArtwork.textures.forEach((texture,index)=>{
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D,defaultArtwork.textures[index]);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D,texture);
     gl.uniform4f(U.u_rect,x*dpr,0,w*dpr,h*dpr);
     gl.uniform1f(U.u_bend,bends[index]);
     gl.uniform1f(U.u_amp,0.0032*press[index]*leaf);
     gl.uniform1f(U.u_time,elapsed);
-    gl.uniform1f(U.u_seed,index*2.7);
+    gl.uniform1f(U.u_seed,legacyRain?5.4:index*2.7);
     gl.uniform1f(U.u_detail,detail?1:0);
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
   });
@@ -406,26 +610,32 @@ function drawCanopyGL(bends,press){
 
 function drawCanopy(bends,press){
   const still=bends.every((value,i)=>Math.abs(value-previousBend[i])<.00018);
-  if(still&&(!gpu||press.every(value=>value<.005)))return;
+  const sameArtwork=activeArtwork===previousArtwork;
+  const weatherLive=(mode==='rain'||mode==='snow'||mode==='dusk'||mode==='night')&&(playing||paused||brush.hasSnowShed);
+  if(still&&sameArtwork&&!weatherLive&&!brush.painted&&!previousBrush&&(!gpu||press.every(value=>value<.005)))return;
   previousBend=bends;
+  previousArtwork=activeArtwork;
+  previousBrush=brush.painted;
   if(gpu){drawCanopyGL(bends,press);return;}
   if(!canopy)return;   // WebGL context exists but its program failed: nothing to fall back to
   const {x,w,h,width,height,dpr}=scene;
+  canopy.setTransform(dpr,0,0,dpr,0,0);
   canopy.clearRect(0,0,width,height);
-  layerImages.forEach((img,index)=>{
-    const bend=bends[index];
+  function drawLayer(img,bend){
     if(Math.abs(bend)<.00018){canopy.drawImage(img,x,0,w,h);return;}
     // Vertical bands keep their own x and their top edge, then stretch downward: the
     // canopy hangs from the trunk instead of shearing flat.
     const from=Math.round(x*dpr), to=Math.round((x+w)*dpr), step=Math.round(2*dpr);
     for(let p=from;p<to;p+=step){
       const end=Math.min(p+step,to), u=(p-from)/(to-from), span=(end-p)/(to-from);
-      canopy.drawImage(img,sourceW*u,0,sourceW*span,sourceH,p/dpr,0,(end-p)/dpr+.7,h*stretch(u+span*.5,bend));
+      const iw=img.width, ih=img.height;
+      canopy.drawImage(img,iw*u,0,iw*span,ih,p/dpr,0,(end-p)/dpr+.7,h*stretch(u+span*.5,bend));
     }
-  });
+  }
+  activeArtwork.images.forEach((img,index)=>drawLayer(img,bends[index]));
 }
 function count(){
-  const max=mode==='rain'?102:mode==='snow'?84:0;
+  const max=mode==='rain'?96:mode==='rainLegacy'?70:mode==='snow'?92:mode==='snowLegacy'?84:mode==='dusk'?36:mode==='night'?24:0;
   return Math.round(max*density*(reduce.matches?.45:1));
 }
 function makeParticles(){
@@ -438,21 +648,95 @@ function drawAir(){
   sky.clearRect(0,0,width,height);
   airDrawn=show;
   if(!show)return;
-  const life=smooth(elapsed/(mode==='rain'?.42:.75))*smooth((duration[mode]-elapsed)/1.55);
-  const span=airRight-airLeft;
+  const isRain=mode==='rain'||mode==='rainLegacy';
+  const legacyRain=mode==='rainLegacy';
+  const isNewSnow=mode==='snow';
+  const isDusk=mode==='dusk', isNight=mode==='night';
+  const weatherFlow=mode==='rain'?continuousRainfallAt(elapsed,plan?.seed||0):
+    isNewSnow?continuousSnowfallAt(elapsed,plan?.seed||0):
+    (isDusk||isNight)?smooth(elapsed/1.4):
+    legacyRain?rainfallAt(elapsed):smooth(elapsed/.75)*smooth((duration[mode]-elapsed)/1.55);
+  const rail=document.querySelector('.rail');
+  const railEdge=rail?rail.getBoundingClientRect().right:0;
+  const left=(mode==='rain'||isNewSnow||isDusk||isNight)?Math.min(airLeft,railEdge+28):airLeft;
+  const span=airRight-left;
+  const duskLeft=Math.max(railEdge+24,scene.x-scene.w*.14);
+  const duskSpan=Math.max(120,Math.min(airRight-duskLeft,scene.w*.92));
+  const activeLeft=isDusk?duskLeft:left;
+  const activeSpan=isDusk?duskSpan:span;
+  const activeRight=activeLeft+activeSpan;
   for(let i=0;i<n;i++){
     const {x:sx,y:sy,z,phase}=particles[i];
-    const rain=mode==='rain', motion=reduce.matches?.54:1;
-    const vy=(rain?210+180*z:23+27*z)*motion;
-    const yy=frac(sy+elapsed*vy/(height+25))*(height+25)-19;
-    const xx=airLeft+span*frac(sx+(rain?-.10*yy/Math.max(1,span):Math.sin(elapsed*1.6+phase)*(.012+z*.025)));
-    const fade=smooth((height-yy)/(height*.31))*smooth((yy+9)/(height*.12));
-    const spread=smooth((xx-airLeft)/Math.min(span*.22,64))*smooth((airRight-xx)/Math.min(span*.19,57));
-    sky.globalAlpha=life*fade*spread*(rain?.33+z*.46:.48+z*.48);
+    const rain=isRain, motion=reduce.matches?.54:1;
+    let presence=weatherFlow;
+    if(mode==='rain'||isNewSnow){
+      const gate=Math.max(0,z*.70+(i/Math.max(1,n))*.28-.14);
+      presence=smooth((weatherFlow-gate)/.22);
+      if(presence<.01)continue;
+    }
+    const vy=(rain?(legacyRain?(210+180*z):(175+195*z)):isNewSnow?(17+24*z):isDusk?-(4+7*z):isNight?(3+5*z):(23+27*z))*motion;
+    const spanH=height+25;
+    const yy=isDusk
+      ?(height*.06+frac(sy+elapsed*vy/(height*.80))*(height*.80))
+      :(frac(sy+elapsed*vy/spanH)*spanH-19);
+    const xx=activeLeft+activeSpan*frac(sx+(rain?-.11*yy/Math.max(1,activeSpan):
+      isNewSnow?(-.038*yy/Math.max(1,activeSpan)+Math.sin(elapsed*(1.1+.4*z)+phase)*(.011+z*.020)):
+      isDusk?(elapsed*(.007+.005*z)+Math.sin(elapsed*(.75+.35*z)+phase)*(.016+z*.022)):
+      isNight?(Math.sin(elapsed*(.65+.30*z)+phase)*(.014+z*.020)):
+      Math.sin(elapsed*1.6+phase)*(.012+z*.025)));
+    const fade=isDusk
+      ?(smooth((height*.88-yy)/(height*.26))*smooth((yy-height*.04)/(height*.12)))
+      :(smooth((height-yy)/(height*.31))*smooth((yy+9)/(height*.12)));
+    const spread=smooth((xx-activeLeft)/Math.min(activeSpan*.22,64))*smooth((activeRight-xx)/Math.min(activeSpan*.19,57));
+    const twinkle=(isDusk||isNight)?(.52+.48*Math.sin(elapsed*(1.2+.9*z)+phase*1.7)):1;
+    const baseVis=rain?(legacyRain?.17+z*.28:(dark?.19+z*.27:.26+z*.34)):
+      isNewSnow?(dark?.38+z*.46:.54+z*.40):
+      isDusk?(dark?.44+z*.42:.42+z*.38):
+      isNight?(.30+z*.40):
+      .48+z*.48;
+    sky.globalAlpha=presence*fade*spread*baseVis*twinkle;
     if(rain){
-      const l=7+13*z;
-      sky.strokeStyle=dark?'#b9daee':'#53738d';sky.lineWidth=.65+.62*z;sky.lineCap='round';
-      sky.beginPath();sky.moveTo(xx,yy);sky.lineTo(xx-l*.23,yy+l);sky.stroke();
+      const length=legacyRain?(10+32*z):(11+26*z);
+      const endX=xx-length*.11;
+      const endY=yy+length;
+      const pigment=legacyRain?(dark?'195,205,223':'118,136,165'):(dark?'168,192,222':'70,92,122');
+      const stroke=sky.createLinearGradient(xx,yy,endX,endY);
+      stroke.addColorStop(0,`rgba(${pigment},0)`);
+      stroke.addColorStop(.42,`rgba(${pigment},${legacyRain?.83:.86})`);
+      stroke.addColorStop(.73,`rgba(${pigment},${legacyRain?.54:.52})`);
+      stroke.addColorStop(1,`rgba(${pigment},0)`);
+      sky.strokeStyle=stroke;sky.lineWidth=legacyRain?(.50+.64*z):(.42+.52*z);sky.lineCap='round';
+      sky.beginPath();sky.moveTo(xx,yy);sky.lineTo(endX,endY);sky.stroke();
+    }else if(isNewSnow){
+      // Soft radially-feathered watercolor snow pearl with subtle cool halo on light paper.
+      const r=1.2+2.3*z;
+      const grad=sky.createRadialGradient(xx,yy,r*.08,xx,yy,r);
+      if(dark){
+        grad.addColorStop(0,'rgba(245,250,255,.96)');
+        grad.addColorStop(.45,'rgba(222,235,252,.62)');
+        grad.addColorStop(1,'rgba(195,215,240,0)');
+      }else{
+        grad.addColorStop(0,'rgba(255,255,255,1)');
+        grad.addColorStop(.46,'rgba(244,248,254,.85)');
+        grad.addColorStop(.78,'rgba(132,156,186,.32)');
+        grad.addColorStop(1,'rgba(132,156,186,0)');
+      }
+      sky.fillStyle=grad;
+      sky.beginPath();sky.arc(xx,yy,r,0,2*Math.PI);sky.fill();
+    }else if(isDusk||isNight){
+      const r=isDusk?(1.3+2.3*z):(1.4+2.6*z);
+      const grad=sky.createRadialGradient(xx,yy,r*.06,xx,yy,r);
+      if(isDusk){
+        grad.addColorStop(0,'rgba(255,238,198,.96)');
+        grad.addColorStop(.45,'rgba(255,184,114,.58)');
+        grad.addColorStop(1,'rgba(240,134,96,0)');
+      }else{
+        grad.addColorStop(0,'rgba(234,244,255,.95)');
+        grad.addColorStop(.46,'rgba(176,208,248,.52)');
+        grad.addColorStop(1,'rgba(130,168,224,0)');
+      }
+      sky.fillStyle=grad;
+      sky.beginPath();sky.arc(xx,yy,r,0,2*Math.PI);sky.fill();
     }else{
       sky.fillStyle=dark?'#eef6ff':'#8295ab';
       sky.beginPath();sky.arc(xx,yy,.7+1.8*z,0,2*Math.PI);sky.fill();
@@ -460,72 +744,183 @@ function drawAir(){
   }
   sky.globalAlpha=1;
 }
+function canAnimateBrush(){return brush.active||foregroundLayer.hasBrushLeaves;}
+function canAnimateAmbient(){
+  return canAnimateBrush()||
+    ((mode==='rain'||mode==='snow'||mode==='dusk'||mode==='night')&&rainWash.hasWakes)||
+    (mode==='snow'&&(Boolean(activeArtwork?.snow?.hasPuffs)||brush.hasSnowShed));
+}
+
+function rainStatusText(){
+  const flow=continuousRainfallAt(elapsed,plan?.seed||0);
+  return flow<.32?'微雨':flow<.52?'小雨':flow<.76?'中雨':'大雨';
+}
+
+function snowStatusText(){
+  const flow=continuousSnowfallAt(elapsed,plan?.seed||0);
+  const cover=snowCoverAt(elapsed,plan?.seed||0);
+  const stage=flow<.34?'小雪':flow<.70?'瑞雪':'风雪渐紧';
+  const coat=cover<.38?'薄霜初凝':cover<.78?'积雪渐厚':'积雪盈枝';
+  return `${stage} · ${coat}`;
+}
+
+function weatherLiveStatus(){
+  return mode==='rain'?rainStatusText():mode==='snow'?snowStatusText():mode==='dusk'?'余晖微风':mode==='night'?'月色微风':'播放中';
+}
+
 function paint(){
-  drawAir();
+  if(!loaded)return;
   const live=(playing||paused)&&plan;
-  const bends=rows.map((_,i)=>live?bendAt(elapsed,i):0);
-  const press=rows.map((_,i)=>live?leafPressure(elapsed,i):0);
+  const legacyRain=mode==='rainLegacy';
+  const weatherSeed=plan?.seed||0;
+  const weatherFlow=mode==='rain'?continuousRainfallAt(elapsed,weatherSeed):
+    mode==='snow'?continuousSnowfallAt(elapsed,weatherSeed):rainfallAt(elapsed);
+  const snowCover=mode==='snow'?snowCoverAt(elapsed,weatherSeed):0;
+  const bends=rows.map((_,i)=>live?bendAt(elapsed,legacyRain?2:i):0);
+  const press=rows.map((_,i)=>live?leafPressure(elapsed,legacyRain?2:i):0);
+  const washImg=activeArtwork.wash||((mode==='snow'||mode==='dusk'||mode==='night')&&sharedWashImage.complete?sharedWashImage:null);
+  rainWash.paint(washImg,scene,dark,{
+    mode,elapsed,active:Boolean(live),wind:bends[2],seed:weatherSeed,flow:weatherFlow,
+  });
+  drawAir();
   stage.dataset.motion=bends.map(v=>v.toFixed(3)).join(',');
   drawCanopy(bends,press);
-  foregroundLayer.paint(bends,press);
+  foregroundLayer.paint(bends,press,snowCover);
+  lighting.paint(scene,$('light').checked?mode:null,dark,$('foreground').checked,Boolean(live)||brush.active,elapsed);
+  activeArtwork.rain?.paint(scene,{
+    mode,elapsed,density,dark,reduced:reduce.matches,position:foregroundLayer.weatherPosition,seed:weatherSeed,
+  });
+  activeArtwork.snow?.paint(scene,{
+    mode,elapsed,density,dark,reduced:reduce.matches,position:foregroundLayer.weatherPosition,
+    seed:weatherSeed,cover:snowCover,wind:bends[2],bursts:mode==='snow'?brush.takeSnowBursts():null,playing,
+  });
 }
 function showProgress(){
-  $('seek').value=elapsed;
+  const max=duration[mode]||5;
+  $('seek').value=endlessModes.has(mode)?(elapsed%max):elapsed;
   const label=elapsed.toFixed(1)+'s';
   if($('seek-value').value!==label)$('seek-value').value=label;
+  if(endlessModes.has(mode)&&playing&&!pendingMode&&!artworkError){
+    const text=`${modes[mode]} · ${weatherLiveStatus()}`;
+    if($('status').textContent!==text)$('status').textContent=text;
+  }
 }
 function updateControls(){
-  $('seek').disabled=!loaded||mode==='calm';
+  $('seek').disabled=!loaded||!duration[mode];
   $('seek').max=duration[mode]||5;
   showProgress();
   document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
-  $('replay').disabled=!loaded||mode==='calm';
+  $('replay').disabled=!loaded||!duration[mode];
   $('pause').disabled=!playing&&!paused;
   $('pause').textContent=paused?'继续':'暂停';
   $('theme').setAttribute('aria-pressed',!dark);
-  $('status').textContent=!loaded?'正在载入枫枝素材…':mode==='calm'?'静止 · 手动模拟':`${modes[mode]} · ${paused?'已暂停':playing?'播放中':repeat?'等待下次播放':'播放完毕'}`;
+  $('light-option').hidden=!canopyLighting[mode];
+  $('status').textContent=!loaded?'正在载入枫枝素材…':pendingMode?'正在载入'+modes[pendingMode]+'图层…':
+    artworkError||(!duration[mode]?modes[mode]+' · 原画':
+      `${modes[mode]} · ${paused?'已暂停':playing?weatherLiveStatus():repeat?'等待下次播放':'播放完毕'}`);
 }
 function scheduleNext(){
   clearTimeout(timer);timer=0;
-  if(repeat&&mode!=='calm'&&!playing&&!paused){
-    timer=setTimeout(()=>start(mode),20000+random()*20000);
+  if(repeat&&duration[mode]&&!playing&&!paused&&!pendingMode){
+    const next=mode;
+    timer=setTimeout(()=>start(next),20000+random()*20000);
   }
 }
-function start(next){
+async function start(next){
   if(!loaded)return;
-  clearTimeout(timer);timer=0;cancelAnimationFrame(request);
-  mode=next;elapsed=0;lastTime=0;paused=false;playing=mode!=='calm';
-  plan=mode==='calm'?null:makePlan(mode);
+  const wanted=++selection;
+  clearTimeout(timer);
+  timer=0;
+  artworkError='';
+  let artwork=defaultArtwork;
+  if(weatherArt[next]){
+    pendingMode=next;
+    updateControls();
+    try{
+      artwork=await loadWeatherArtwork(next);
+    }catch(error){
+      if(wanted!==selection)return;
+      pendingMode=null;
+      artworkError=modes[next]+'素材读取失败';
+      updateControls();
+      console.error(error);
+      return;
+    }
+  }
+  if(wanted!==selection)return;
+  pendingMode=null;
+  if(activeArtwork!==artwork){
+    const overlays=$('weather-layer');
+    overlays.getContext('2d').clearRect(0,0,overlays.width,overlays.height);
+    activeArtwork?.snow?.clear();
+    brush.clear();
+    rainWash.clearWakes();
+    foregroundLayer.clearBrushLeaves();
+  }
+  activeArtwork=artwork;
+  mode=next;
+  previousBend=[NaN,NaN,NaN];
+  document.documentElement.dataset.weather=(mode==='rain'||mode==='snow'||mode==='dusk'||mode==='night')?mode:'';
+  elapsed=0;
+  lastTime=0;
+  paused=false;
+  playing=Boolean(duration[mode]);
+  plan=playing?makePlan(mode):null;
   if(plan?.wind)duration.wind=plan.wind.duration;
   if(playing)particles=makeParticles();
-  paint();updateControls();
-  if(playing)request=requestAnimationFrame(tick);
+  if(mode==='night'&&!dark)setTheme(true);
+  paint();
+  updateControls();
+  if(playing||canAnimateAmbient())wake();
+}
+function wake(){
+  if(!request&&!document.hidden)request=requestAnimationFrame(tick);
 }
 function tick(now){
-  if(!playing)return;
-  if(lastTime)elapsed+=Math.min(.05,(now-lastTime)/1000);
-  lastTime=now;
-  if(elapsed>=duration[mode]){elapsed=duration[mode];playing=false;updateControls();scheduleNext();}
-  else showProgress();
+  request=0;
+  if(canAnimateBrush()){
+    brushAccumulator+=brushLast?Math.min(.06,(now-brushLast)/1000):1/120;
+    brushLast=now;
+    while(brushAccumulator>=1/120){brush.step(1/120);brushAccumulator-=1/120;}
+  }
+  if(!canAnimateBrush()){brushLast=0;brushAccumulator=0;}
+  if(playing){
+    const dt=lastTime?Math.min(.05,(now-lastTime)/1000):0;
+    if(lastTime)elapsed+=dt;
+    lastTime=now;
+    if(mode==='snow'&&dt>0&&brush.hasSnowShed){
+      brush.stepSnow(dt,.45+continuousSnowfallAt(elapsed,plan?.seed||0));
+    }
+    if(!endlessModes.has(mode)&&elapsed>=duration[mode]){elapsed=duration[mode];playing=false;updateControls();scheduleNext();}
+    else showProgress();
+  }
   paint();
-  if(playing)request=requestAnimationFrame(tick);
+  if(playing||canAnimateAmbient())wake();
 }
 
 document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>start(b.dataset.mode)));
 $('replay').onclick=()=>start(mode);
 $('pause').onclick=()=>{
   if(paused){
-    if(elapsed>=duration[mode]){start(mode);return;}
-    paused=false;playing=true;lastTime=0;request=requestAnimationFrame(tick);
-  }else{paused=true;playing=false;cancelAnimationFrame(request);}
+    if(!endlessModes.has(mode)&&elapsed>=duration[mode]){start(mode);return;}
+    paused=false;playing=true;lastTime=0;wake();
+  }else{paused=true;playing=false;}
   updateControls();
 };
 $('seek').oninput=e=>{
-  clearTimeout(timer);timer=0;cancelAnimationFrame(request);
+  clearTimeout(timer);timer=0;
   elapsed=e.target.valueAsNumber;paused=true;playing=false;
   updateControls();paint();
 };
-$('theme').onclick=()=>{dark=!dark;document.documentElement.dataset.theme=dark?'dark':'light';paint();updateControls();};
+function setTheme(value){
+  dark=value;
+  document.documentElement.dataset.theme=dark?'dark':'light';
+}
+$('theme').onclick=()=>{
+  setTheme(!dark);
+  if(mode==='night'&&!dark)start('calm');
+  else{paint();updateControls();}
+};
 $('repeat').onchange=e=>{repeat=e.target.checked;updateControls();scheduleNext();};
 $('guide').onchange=e=>stage.classList.toggle('guide',e.target.checked);
 $('detail').onchange=e=>{detail=e.target.checked;previousBend=[NaN,NaN,NaN];paint();};
@@ -556,15 +951,17 @@ const foregroundLayer = (() => {
   leafAmber: [841,816,420,431,1187,888]
 };
 const nodes = [], renderOrder = [];
-function node(kind, parent, sprite, attach, sx, sy, rest = 0, flex = 1){
+function node(kind, parent, sprite, attach, sx, sy, rest = 0, flex = 1, brushSlot){
   const result = {kind,parent,sprite:sprites[sprite],attach,sx,sy,rest,flex,
+    brushIndex:parent===trunk?brushBranches.length+brushSlot:parent.brushIndex,
+    brushRoot:parent===trunk?null:parent.brushRoot??parent,
     x:0,y:0,worldAngle:0,phase:nodes.length*2.37,windX:parent===trunk?attach[0]/sourceW:parent.windX};
   nodes.push(result);
   return result;
 }
 const trunk = root;
 // Anchor each foreground branch to a position on the original painting.
-const rows = [
+const twigRows = [
   ['fork',[620,611],.52,.23,.16,1.1,[
     ['amber',741,136,-.04],['red',664,208,.04],
     ['red',574,280,.23],['red',501,309,.26]]],
@@ -587,8 +984,8 @@ const leafSockets = {gold:[[79,660],[158,699]],amber:[[498,651],[561,703]],red:[
 const clusterScale = {gold:.185, amber:.176, red:.169};
 const leafScale = {gold:.061, amber:.060, red:.063};
 const neighborhoodScale = [1.07, 1.04, 1, .94, .96];
-rows.forEach(([sprite,attach,sx,sy,rest,flex,clusters], row) => {
-  const twig = node('twig',trunk,sprite,attach,sx,sy,rest,flex);
+twigRows.forEach(([sprite,attach,sx,sy,rest,flex,clusters], row) => {
+  const twig = node('twig',trunk,sprite,attach,sx,sy,rest,flex,row);
   renderOrder.push(twig);
   let leafIndex=0;
   clusters.forEach(([name,x,y,angle], index) => {
@@ -598,11 +995,22 @@ rows.forEach(([sprite,attach,sx,sy,rest,flex,clusters], row) => {
     if (index < 1 || (row+index)%3 === 0) return;
     const leafSize = leafScale[name]*neighborhoodScale[row];
     const leaf = node('leaf',cluster,leafNames[name],leafSockets[name][(row+index)%2],leafSize,leafSize,(row%3-1)*.32);
-    leaf.dropOrder = leafIndex*rows.length+row;
+    leaf.dropOrder = leafIndex*twigRows.length+row;
     leafIndex++;
     renderOrder.push(leaf);
   });
 });
+
+  // Legacy photographed rain foreground stickers (used only in rainLegacy mode).
+  const legacyRainForeground = [
+    ['cluster','amber',[599,297],.092,.07],
+    ['cluster','red',[1204,422],.094,-.08],
+    ['leaf','leafGold',[283,412],.048,-.08],
+    ['leaf','leafAmber',[582,452],.052,.12],
+    ['leaf','leafRed',[816,602],.051,-.16],
+    ['leaf','leafRed',[1168,567],.054,.10],
+    ['leaf','leafRed',[1449,353],.046,.06]
+  ].map(([kind,name,attach,size,angle],index)=>node(kind,trunk,name,attach,size,size,angle,.78,index));
 
   // Leaf clusters sampled from the actual paintings, from the far left tips to
   // the upper and outer right edge, including the rear gold and middle layers.
@@ -628,15 +1036,20 @@ rows.forEach(([sprite,attach,sx,sy,rest,flex,clusters], row) => {
 
   // The original fragment shader maps the screen position back to the texture.
   // Solve that map in reverse to attach the new twigs to the moving painting.
-  function anchor(px,py,bend,pressure,time,layer=2){
+  function anchor(px,py,bend,pressure,time,layer=2,includeBrush=true){
     const tx=px/sourceW, ty=py/sourceH;
-    if (!gpu) return [tx*artworkWidth,ty*artworkHeight*stretch(tx,bend)];
-    const layerSeed=layer*2.7, layerAmp=.0032*pressure*leaf;
+    const legacyRain=mode==='rainLegacy';
+    if (!gpu){
+      const y=ty*stretch(tx,bend);
+      const [x,v]=includeBrush?brush.position(tx,y):[tx,y];
+      return [x*artworkWidth,v*artworkHeight];
+    }
+    const layerSeed=legacyRain?5.4:layer*2.7, layerAmp=.0032*pressure*leaf;
     let x=tx, y=ty;
     for(let i=0;i<4;i++){
       const free=clamp(1-x);
       const baseY=y-bend*.55*Math.pow(free,1.4);
-      const flex=foliageFlex(x,baseY,layer);
+      const flex=foliageFlex(x,baseY,layer,legacyRain);
       const amp=layerAmp*Math.pow(free,1.2)*flex;
       let u=x+(Math.sin(y*11+time*2.2+x*6+layerSeed)*.65+
         Math.sin(y*19-time*2.9+x*10+layerSeed*1.7)*.35)*amp*horizontalLeafMotion;
@@ -663,10 +1076,11 @@ rows.forEach(([sprite,attach,sx,sy,rest,flex,clusters], row) => {
       x+=tx-u;
       y+=ty-v;
     }
+    if(includeBrush&&brush.painted)[x,y]=brush.position(x,y);
     return [x*artworkWidth,y*artworkHeight];
   }
 
-  function pose(n,time,bend,pressure){
+  function pose(n,time,bend,pressure,includeBrush=true){
     const p=n.parent;
     const lag=n.kind==='twig'?.15:n.kind==='cluster'?.21:.24;
     const force=plan?.wind ? windResponse(time-lag,n.kind==='twig'?2:3,n.windX) : weatherPressure(time-lag);
@@ -676,10 +1090,11 @@ rows.forEach(([sprite,attach,sx,sy,rest,flex,clusters], row) => {
     const local=-.083*force*n.flex*intensity*weight+fine*Math.sin(time*7+n.phase)*flutter*leaf*weight;
     if(p===trunk){
       const [px,py]=n.attach;
-      [n.x,n.y]=anchor(px,py,bend,pressure,time);
-      const [ax,ay]=anchor(px-24,py+7,bend,pressure,time);
+      [n.x,n.y]=anchor(px,py,bend,pressure,time,2,includeBrush);
+      const [ax,ay]=anchor(px-24,py+7,bend,pressure,time,2,includeBrush);
       const tilt=Math.atan2(n.y-ay,n.x-ax)-Math.atan2(-7,24);
-      n.worldAngle=n.rest+clamp(tilt,-.19,.19)+local;
+      const direct=includeBrush?brush.angles[n.brushIndex]:0;
+      n.worldAngle=n.rest+clamp(tilt,-.19,.19)+local+direct;
       return;
     }
     const dx=(n.attach[0]-p.sprite[4])*p.sx, dy=(n.attach[1]-p.sprite[5])*p.sy;
@@ -689,22 +1104,40 @@ rows.forEach(([sprite,attach,sx,sy,rest,flex,clusters], row) => {
     n.worldAngle=p.worldAngle+n.rest+local;
   }
 
+  let currentSnowCover=0;
   function draw(n,x,y,angle,opacity=1,fold=1,size=1){
     const [sx,sy,w,h,px,py]=n.sprite;
     ctx.save();
     ctx.translate(x,y);
     ctx.rotate(angle);
     ctx.scale(n.sx*fold*size,n.sy*size);
-    ctx.globalAlpha=opacity;
-    ctx.drawImage(art,sx,sy,w,h,sx-px,sy-py,w,h);
+    const weatherOpacity=activeArtwork.atlas && n.kind==='cluster' ? .82 : 1;
+    const baseAlpha=opacity*weatherOpacity;
+    if(mode==='snow'&&activeArtwork.atlas&&art.naturalWidth){
+      const shed=brush.shedAt(clamp(x/artworkWidth),clamp(y/artworkHeight));
+      const cover=clamp(currentSnowCover*(1-shed*.90),0,1);
+      if(cover<.98){
+        ctx.globalAlpha=baseAlpha;
+        ctx.drawImage(art,sx,sy,w,h,sx-px,sy-py,w,h);
+      }
+      if(cover>.02){
+        ctx.globalAlpha=baseAlpha*cover;
+        ctx.drawImage(activeArtwork.atlas,sx,sy,w,h,sx-px,sy-py,w,h);
+      }
+    }else{
+      ctx.globalAlpha=baseAlpha;
+      const spriteImg=mode==='dusk'&&tintedAtlas.dusk?tintedAtlas.dusk:
+        mode==='night'&&tintedAtlas.night?tintedAtlas.night:(activeArtwork.atlas||art);
+      ctx.drawImage(spriteImg,sx,sy,w,h,sx-px,sy-py,w,h);
+    }
     ctx.restore();
   }
 
   function poseAtRelease(n,time){
     const bend=bendAt(time,2), pressure=leafPressure(time,2);
-    pose(n.parent.parent,time,bend,pressure);
-    pose(n.parent,time,bend,pressure);
-    pose(n,time,bend,pressure);
+    pose(n.parent.parent,time,bend,pressure,false);
+    pose(n.parent,time,bend,pressure,false);
+    pose(n,time,bend,pressure,false);
     return {x:n.x,y:n.y,angle:n.worldAngle};
   }
 
@@ -712,31 +1145,38 @@ rows.forEach(([sprite,attach,sx,sy,rest,flex,clusters], row) => {
   function launchPose(n,time,profile){
     if(!profile)return poseAtRelease(n,time);
     const {px,py,layer}=n;
-    const [x,y]=anchor(px,py,bendAt(time,layer),leafPressure(time,layer),time,layer);
+    const [x,y]=anchor(px,py,bendAt(time,layer),leafPressure(time,layer),time,layer,false);
     return {x,y,angle:Math.sin(profile.phase)*.85};
   }
 
   function makeFlight(wind,n,release,profile){
     const start=launchPose(n,release,profile);
     const before=launchPose(n,release-windStep,profile);
-    const phase=profile?.phase??n.phase;
+    const velocity=[(start.x-before.x)/windStep,(start.y-before.y)/windStep];
+    return leafTrajectory(start,velocity,profile, n.phase,(x,y,age,depth)=>{
+      const time=release+age-depth*.18;
+      return { force:localWind(wind,time,clamp(x/artworkWidth))*clamp(intensity/.64,0,1.5)*(1-.30*depth), direction:-1, time };
+    });
+  }
+
+  function leafTrajectory(start,velocity,profile,leafPhase,airflow){
+    const phase=profile?.phase??leafPhase;
     const sail=profile?.sail??(1+.13*Math.cos(phase));
     const terminal=profile?.terminal??(93+15*Math.sin(phase));
     const glide=profile?.glide??Math.sin(phase);
-    const power=clamp(intensity/.64,0,1.5);
     let x=start.x+(profile?.dx??0), y=start.y+(profile?.dy??0), angle=start.angle;
-    let vx=(start.x-before.x)/windStep, vy=(start.y-before.y)/windStep, turnSpeed=0;
+    let [vx,vy]=velocity;
+    let turnSpeed=0;
     const flight=[[x,y,angle,1]];
     for(let i=1;i<=Math.ceil(flightTime/airStep);i++){
       const age=i*airStep;
       const depth=clamp((y-400)/480);
-      const time=release+age-depth*.18;
-      const gust=localWind(wind,time,clamp(x/artworkWidth))*power*(1-.30*depth);
+      const { force:gust,direction,time }=airflow(x,y,age,depth);
       const flutter=Math.sin(age*(profile?.turn??1)*4.5+phase);
       // Drag follows the wind at the leaf's current position. Lift eases as the
       // gust passes, so the same leaves slow sideways and resume falling.
       const wake=.62*Math.sin(x*.011+y*.008-time*1.6)+.38*Math.sin(x*.007-y*.012+time*1.1);
-      const airX=-108*sail*gust+(84+46*depth)*gust*wake+glide*(20+23*gust)+flutter*(12+12*gust);
+      const airX=direction*108*sail*gust+(84+46*depth)*gust*wake+glide*(20+23*gust)+flutter*(12+12*gust);
       const airY=terminal*(.93+.13*Math.abs(flutter))-68*sail*gust+18*wake*gust+15*flutter;
       vx+=(airX-vx)*Math.min(1,4.3*airStep);
       vy+=(airY-vy)*Math.min(1,3.4*airStep);
@@ -755,7 +1195,10 @@ rows.forEach(([sprite,attach,sx,sy,rest,flex,clusters], row) => {
     if(age<0 || age>=flightTime)return;
     const key=profile??n;
     if(!wind.flights.has(key))wind.flights.set(key,makeFlight(wind,n,release,profile));
-    const path=wind.flights.get(key);
+    paintFlight(wind.flights.get(key),n,age,scale,profile);
+  }
+
+  function paintFlight(path,n,age,scale,profile){
     const frame=age/airStep, i=Math.floor(frame), phase=frame-i;
     const [x,y,a,fold]=path[i].map((value,k)=>mix(value,path[i+1][k],phase));
     const fade=(1-edge(.46,.68,y*scale/innerHeight))*(1-edge(3.8,flightTime,age));
@@ -764,7 +1207,111 @@ rows.forEach(([sprite,attach,sx,sy,rest,flex,clusters], row) => {
     if(opacity>0)draw(n,x,y,a,opacity,fold,size);
   }
 
-  function paintForeground(bends,press){
+  const brushLeaves=new Map();
+  const velocities=new Map();
+  let previousPoseTime;
+  let nextRainLeafTime=0;
+
+  function maybeReleaseRainLeaf(now,bends,press){
+    if(mode!=='rain'||!playing||reduce.matches||!$('foreground').checked)return;
+    const fall=continuousRainfallAt(elapsed,plan?.seed||0);
+    // Occasional heavy rain-soaked leaf detaches only during steady/heavy rain.
+    if(fall<.52||now<nextRainLeafTime)return;
+    if(nextRainLeafTime===0){nextRainLeafTime=now+5500+random()*6500;return;}
+    const interval=mix(15000,7200,smooth((fall-.52)/.42));
+    nextRainLeafTime=now+interval*(.75+random()*.55);
+    const site=canopySites[Math.floor(random()*canopySites.length)];
+    const {px,py,layer}=site;
+    const [x,y]=anchor(px,py,bends[layer],press[layer],elapsed,layer,false);
+    const phase=px*.028+random()*6.28;
+    // Rain-soaked leaves fall heavier and steeper with softer flutter than dry leaves.
+    const profile={phase,sail:.42,terminal:126+30*random(),glide:(random()-.5)*.45,turn:.55,depth:.9,size:.92+.24*random()};
+    const path=leafTrajectory({x,y,angle:(random()-.5)*.5},[-16-fall*14,12],profile,phase,
+      (_x,_y,age)=>({force:(.12+.16*fall)*Math.exp(-age/2.4),direction:-1,time:age}));
+    brushLeaves.set({...site},{path,started:now,attached:false});
+  }
+
+  function recordBrushRelease(now, bends, press, foreground) {
+    const release=brush.takeRelease(now);
+    if(!release)return;
+    const {u,v,index,direction}=release;
+    const distance=point=>Math.hypot(point[0]-u,(point[1]-v)*.9);
+    let attached, nearest=.16;
+    if($('foreground').checked && !plan?.wind){
+      for(const n of foreground){
+        if(n.kind!=='leaf'||brushLeaves.has(n))continue;
+        const position=[n.x/artworkWidth,n.y/artworkHeight];
+        if(index>=brushBranches.length ? n.brushIndex!==index : brush.branchAt(...position)!==index)continue;
+        const d=distance(position);
+        if(d<nearest){attached=n;nearest=d;}
+      }
+    }
+    const position=n=>[n.px/sourceW,n.py/sourceH];
+    const nearestSite=canopySites.reduce((best,site)=>
+      distance(position(site))<distance(position(best))?site:best);
+    const source=attached??{...nearestSite,px:u*sourceW,py:v*sourceH};
+
+    let start, velocity;
+    if(attached){
+      start={x:attached.x,y:attached.y,angle:attached.worldAngle};
+      velocity=velocities.get(attached)??[0,0];
+    }else{
+      const {px,py,layer}=source;
+      const depth=mode==='rainLegacy'?2:layer;
+      const [x,y]=anchor(px,py,bends[depth],press[depth],elapsed,depth);
+      start={x,y,angle:Math.PI*.14*direction};
+      velocity=[0,0];
+    }
+    const phase=attached?.phase??source.px*.028;
+    const wet=mode==='rain';
+    const profile=wet?{phase,sail:.52,terminal:122,glide:direction*.25,turn:.65}:null;
+    const path=leafTrajectory(start,[clamp(velocity[0],-76,76)+direction*(wet?22:34),clamp(velocity[1],-55,55)+(wet?8:0)],profile,phase,
+      (_x,_y,age)=>({force:(wet?.22:.35)*Math.exp(-age/1.2),direction,time:age}));
+    brushLeaves.set(source,{path,started:now,attached:Boolean(attached)});
+  }
+
+  const atlasCoverage=new WeakMap();
+  function foregroundHit(u,v){
+    if(!$('foreground').checked)return;
+    const image=activeArtwork.atlas||art;
+    if(!image.naturalWidth)return;
+    let coverage=atlasCoverage.get(image);
+    if(!coverage){
+      const surface=document.createElement('canvas');
+      const width=surface.width=Math.ceil(image.naturalWidth/3);
+      const height=surface.height=Math.ceil(image.naturalHeight/3);
+      const probe=surface.getContext('2d',{willReadFrequently:true});
+      probe.drawImage(image,0,0,width,height);
+      const rgba=probe.getImageData(0,0,width,height).data;
+      const alpha=new Uint8Array(width*height);
+      for(let i=0;i<alpha.length;i++)alpha[i]=rgba[i*4+3];
+      coverage={alpha,width,height};
+      atlasCoverage.set(image,coverage);
+    }
+
+    const group=mode==='rainLegacy'?legacyRainForeground:renderOrder;
+    for(let i=group.length-1;i>=0;i--){
+      const n=group[i];
+      if(brushLeaves.has(n))continue;
+      const wind=plan?.wind;
+      if(n.kind==='leaf' && wind && n.dropOrder<wind.dropCount &&
+        elapsed>=wind.dropStart+n.dropOrder*dropSpacing &&
+        elapsed<wind.restoreAt+n.dropOrder*regrowthStagger+.1)continue;
+      const [sx,sy,w,h,px,py]=n.sprite;
+      const dx=u*artworkWidth-n.x,dy=v*artworkHeight-n.y;
+      const c=Math.cos(n.worldAngle),s=Math.sin(n.worldAngle);
+      const x=px+(c*dx+s*dy)/n.sx, y=py+(c*dy-s*dx)/n.sy;
+      if(x<sx||x>=sx+w||y<sy||y>=sy+h)continue;
+      const a=Math.floor(x*coverage.width/image.naturalWidth);
+      const b=Math.floor(y*coverage.height/image.naturalHeight);
+      if(coverage.alpha[b*coverage.width+a]<97)continue;
+      const root=n.brushRoot??n;
+      return {index:n.brushIndex,pivot:[root.x*sourceW/artworkWidth,root.y*sourceH/artworkHeight]};
+    }
+  }
+
+  function paintForeground(bends,press,snowCover=0){
+    currentSnowCover=snowCover;
     const {x,w,dpr,width}=scene;
     const height=Math.ceil(innerHeight*.70);
     if(canvas.width!==Math.round(width*dpr) || canvas.height!==Math.round(height*dpr)){
@@ -773,14 +1320,32 @@ rows.forEach(([sprite,attach,sx,sy,rest,flex,clusters], row) => {
     }
     ctx.setTransform(dpr,0,0,dpr,0,0);
     ctx.clearRect(0,0,width,height);
-    if(!$('foreground').checked || !art.naturalWidth)return;
+    if(!(activeArtwork.atlas||art).naturalWidth)return;
+    const showForeground=$('foreground').checked;
+    const now=performance.now();
+    const dt=previousPoseTime?clamp((now-previousPoseTime)/1000,1/120,.16):.016;
+    previousPoseTime=now;
     const scale=w/artworkWidth;
     ctx.translate(x,0);
     ctx.scale(scale,scale);
     const airborne=[];
     const wind=plan?.wind;
-    for (const n of renderOrder){
+    const foreground=mode==='rainLegacy'?legacyRainForeground:renderOrder;
+    for (const n of foreground){
+      const x=n.x,y=n.y;
       pose(n,elapsed,bends[2],press[2]);
+      if(n.kind==='leaf')velocities.set(n,[(n.x-x)/dt,(n.y-y)/dt]);
+    }
+    recordBrushRelease(now,bends,press,foreground);
+    maybeReleaseRainLeaf(now,bends,press);
+    for (const n of showForeground?foreground:[]){
+      const detached=brushLeaves.get(n);
+      if(detached){
+        const age=(now-detached.started)/1000;
+        const regrowth=smooth((age-flightTime)/regrowthTime);
+        if(regrowth>0)draw(n,n.x,n.y,n.worldAngle,regrowth,1,.78+.22*regrowth);
+        continue;
+      }
       if(wind && n.kind==='leaf' && n.dropOrder>=0 && n.dropOrder<wind.dropCount){
         const release=wind.dropStart+n.dropOrder*dropSpacing;
         if(elapsed>=release && elapsed<release+flightTime){airborne.push({n,release});continue;}
@@ -792,20 +1357,62 @@ rows.forEach(([sprite,attach,sx,sy,rest,flex,clusters], row) => {
       }
       draw(n,n.x,n.y,n.worldAngle);
     }
-    if(!wind)return;
+    for(const [n,flight] of brushLeaves){
+      const age=(now-flight.started)/1000;
+      if(age>=flightTime+(flight.attached?regrowthTime:0)){brushLeaves.delete(n);continue;}
+      if(age<flightTime&&(!flight.attached||showForeground))paintFlight(flight.path,n,age,scale);
+    }
+    if(!wind||!showForeground)return;
     for(const {n,release} of airborne)drawFlight(wind,n,release,scale);
     for(const leaf of wind.looseLeaves){
       if(leaf.release>elapsed)break;
       drawFlight(wind,canopySites[leaf.source],leaf.release,scale,leaf);
     }
   }
-  art.onload=()=>{if(loaded)paint();};
+  function weatherPosition({px,py,layer},time,includeBrush){
+    if(mode==='rainLegacy')layer=2;
+    const [x,y]=anchor(px,py,bendAt(time,layer),leafPressure(time,layer),time,layer,includeBrush);
+    const scale=scene.w/artworkWidth;
+    return [scene.x+x*scale,y*scale];
+  }
+  const tintedAtlas = { dusk: null, night: null };
+  function buildTintedAtlas(img, filter) {
+    const surface = document.createElement('canvas');
+    surface.width = img.naturalWidth;
+    surface.height = img.naturalHeight;
+    const tctx = surface.getContext('2d');
+    tctx.filter = filter;
+    tctx.drawImage(img, 0, 0);
+    tctx.filter = 'none';
+    return surface;
+  }
+  art.onload=()=>{
+    tintedAtlas.dusk = buildTintedAtlas(art, 'brightness(0.92) saturate(1.08) contrast(1.06) sepia(0.14)');
+    tintedAtlas.night = buildTintedAtlas(art, 'brightness(0.56) saturate(0.72) contrast(1.12) hue-rotate(-14deg)');
+    if(loaded)paint();
+  };
   art.src=__FOREGROUND_ATLAS__;
-  return {paint:paintForeground,sites:canopySites.map(site=>({x:site.px/sourceW,y:site.py/sourceH}))};
+  return {paint:paintForeground,weatherPosition,foregroundHit,get hasBrushLeaves(){return brushLeaves.size>0;},
+    clearBrushLeaves(){brushLeaves.clear();nextRainLeafTime=0;},sites:canopySites.map(site=>({x:site.px/sourceW,y:site.py/sourceH}))};
 })();
 $('foreground').onchange=paint;
+$('light').onchange=()=>{if(loaded){previousBend=[NaN,NaN,NaN];paint();}};
 window.addEventListener('resize',resize);
-reduce.addEventListener('change',()=>{if(loaded)paint();});
+reduce.addEventListener('change',()=>{
+  brush.clear();
+  foregroundLayer.clearBrushLeaves();
+  if(loaded)paint();
+});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){
+    cancelAnimationFrame(request);
+    request=0;lastTime=0;brushLast=0;brushAccumulator=0;
+    brush.clear();
+    rainWash.clearWakes();
+    foregroundLayer.clearBrushLeaves();
+  }else if(playing)wake();
+  else if(loaded)paint();
+});
 resize();
 // onload rather than decode(): a backgrounded tab defers decode() and the scene would
 // sit on "loading" forever while the artwork is actually ready.
@@ -813,8 +1420,22 @@ let waiting=layerImages.length;
 const artworkReady=()=>{
   if(--waiting>0)return;
   if(gl&&!gpu){$('status').textContent='树枝绘制初始化失败，请尝试用其他浏览器打开。';return;}
-  try { if(gpu)uploadCanopyTextures(); }
-  catch(error){console.error('树枝素材加载失败',error);$('status').textContent='树枝素材加载失败，请尝试用其他浏览器打开。';return;}
+  try {
+    const sites=scanCanopyWeather(layerImages,sourceW,sourceH,artDepth,foliageFlex);
+    defaultArtwork={images:layerImages,textures:uploadCanopyTextures(layerImages),hit:sites.hit};
+    activeArtwork=defaultArtwork;
+  }catch(error){
+    console.error('树枝素材加载失败',error);
+    $('status').textContent='树枝素材加载失败，请尝试用其他浏览器打开。';
+    return;
+  }
+  window.addEventListener('mousemove',(event)=>{
+    if(reduce.matches||document.hidden||event.buttons){brush.forgetPointer();return;}
+    let awake=brush.move(event.clientX,event.clientY,event.timeStamp,scene,activeArtwork.hit,foregroundLayer.foregroundHit,mode==='snow');
+    if((mode==='rain'||mode==='snow'||mode==='dusk'||mode==='night')&&rainWash.pointerMove(event.clientX,event.clientY,event.timeStamp,scene))awake=true;
+    if(awake)wake();
+  },{passive:true});
+  window.addEventListener('blur',()=>{brush.forgetPointer();rainWash.clearWakes();});
   loaded=true;paint();updateControls();
 };
 layerImages.forEach(img=>{
