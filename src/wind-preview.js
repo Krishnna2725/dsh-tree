@@ -16,14 +16,16 @@ const rows = [
   {name:'middle', gain:.74, lag:.12, speed:1.15},
   {name:'front', gain:1, lag:0, speed:1}
 ];
-const embeddedImages = __CANOPY_TEXTURES__;
-const weatherArt = __WEATHER_ART__;
+const trees = __TREES__;
+const sharedWashSrc = __SHARED_WASH__;
 const sharedWashImage = new Image();
-sharedWashImage.src = weatherArt.rain.wash;
+sharedWashImage.src = sharedWashSrc;
 const weatherCache = new Map();
+const baseCache = new Map();
+let currentTree = 'maple';
+let weatherArt = trees[currentTree].weather;
 let activeArtwork, defaultArtwork;
 let selection=0, pendingMode=null, artworkError='';
-const layerImages = rows.map(row => { const img = new Image(); img.src = embeddedImages[row.name]; return img; });
 const clamp = (v,a=0,b=1) => Math.max(a,Math.min(b,v));
 const smooth = v => {const k=clamp(v);return k*k*(3-2*k);};
 const random = () => Math.random();
@@ -93,7 +95,8 @@ function localWind(wind,t,x){
 
 function looseLeafSchedule(wind,amp,windEnd){
   const power=clamp(intensity/.64,0,1.5);
-  const count=Math.round(44*smooth((amp*power-.21)/.66)*Math.pow(density/.58,.75));
+  const scale=treeConfigs[currentTree].looseLeafScale;
+  const count=Math.round(44*scale*smooth((amp*power-.21)/.66)*Math.pow(density/.58,.75));
   if(reduce.matches || count===0)return [];
   const step=.08, slots=[], sites=foregroundLayer.sites;
   let total=0;
@@ -136,7 +139,7 @@ function makeWind(){
   for(let t=0;t<windEnd;t+=windStep){
     const force=localWind(wind,t,.52)*clamp(intensity/.64,0,1.5);
     above=force>threshold ? above+windStep : 0;
-    if(!reduce.matches && above>.22 && wind.dropStart===null){wind.dropStart=t;wind.dropCount=amp>.80?3:2;}
+    if(!reduce.matches && above>.22 && wind.dropStart===null){wind.dropStart=t;wind.dropCount=treeConfigs[currentTree].dropCap??(amp>.80?3:2);}
   }
   const lastRelease=wind.dropStart===null?0:wind.dropStart+(wind.dropCount-1)*dropSpacing;
   wind.restoreAt=Math.max(windEnd+.1,lastRelease+flightTime+.20);
@@ -291,26 +294,138 @@ void main(){
   vec2 p=u_rect.xy+a_pos*u_rect.zw;
   gl_Position=vec4(p.x/u_size.x*2.0-1.0,1.0-p.y/u_size.y*2.0,0.0,1.0);
 }`;
-// Root and main forks traced on the three original PNGs in source pixels.
-// Each point stores x, y and the radius of the part that moves as wood.
-const woodPaths = [
-  [
-    [[1618,0,25],[1530,34,20],[1440,58,15],[1355,87,12],[1250,118,10],[1160,151,7]],
-    [[1467,53,14],[1385,28,11],[1314,65,9],[1230,89,6]]
-  ],
-  [
-    [[1602,-18,30],[1537,33,27],[1470,87,22],[1410,109,17],[1344,132,15],[1230,145,12],[1159,172,9]],
-    [[1525,50,21],[1460,113,18],[1410,177,13],[1365,218,12],[1320,270,10],[1280,315,8]],
-    [[1230,145,12],[1175,181,10],[1125,239,8],[1060,308,7]]
-  ],
-  [
-    [[1632,-10,32],[1564,42,31],[1502,73,29],[1446,105,27],[1405,132,24],
-      [1361,170,23],[1324,222,23],[1281,275,20],[1244,322,17],[1195,367,14]],
-    [[1347,192,19],[1303,225,15],[1250,256,11],[1213,291,10],[1167,330,8],[1115,373,7]],
-    [[1448,108,20],[1426,154,11],[1400,191,9],[1368,216,8],[1353,267,7],[1325,312,6]]
-  ]
-];
-const woodSegments = woodPaths.map(paths=>paths.flatMap(path=>path.slice(1).map((p,i)=>[path[i],p])));
+// Per-tree geometry, wood protection paths, brush ellipses, and foreground rigging.
+const treeConfigs = {
+  maple: {
+    label: '秋枫',
+    looseLeafScale: 1,
+    freqScale: 1,
+    woodPaths: [
+      [
+        [[1618,0,25],[1530,34,20],[1440,58,15],[1355,87,12],[1250,118,10],[1160,151,7]],
+        [[1467,53,14],[1385,28,11],[1314,65,9],[1230,89,6]]
+      ],
+      [
+        [[1602,-18,30],[1537,33,27],[1470,87,22],[1410,109,17],[1344,132,15],[1230,145,12],[1159,172,9]],
+        [[1525,50,21],[1460,113,18],[1410,177,13],[1365,218,12],[1320,270,10],[1280,315,8]],
+        [[1230,145,12],[1175,181,10],[1125,239,8],[1060,308,7]]
+      ],
+      [
+        [[1632,-10,32],[1564,42,31],[1502,73,29],[1446,105,27],[1405,132,24],
+          [1361,170,23],[1324,222,23],[1281,275,20],[1244,322,17],[1195,367,14]],
+        [[1347,192,19],[1303,225,15],[1250,256,11],[1213,291,10],[1167,330,8],[1115,373,7]],
+        [[1448,108,20],[1426,154,11],[1400,191,9],[1368,216,8],[1353,267,7],[1325,312,6]]
+      ]
+    ],
+    brushBranches: mapleBrushBranches,
+    sprites: {
+      fork:  [420,0,421,429,793,83],
+      twig:  [841,0,420,429,1221,80],
+      gold:  [0,429,420,387,393,491],
+      amber: [420,429,421,387,799,497],
+      red:   [841,429,420,387,1234,490],
+      leafRed:   [0,816,420,431,336,892],
+      leafGold:  [420,816,421,431,754,892],
+      leafAmber: [841,816,420,431,1187,888]
+    },
+    twigRows: [
+      ['fork',[620,611],.52,.23,.16,1.1,[
+        ['amber',741,136,-.04],['red',664,208,.04],
+        ['red',574,280,.23],['red',501,309,.26]]],
+      ['twig',[803,706],.45,.24,.07,1.02,[
+        ['amber',1162,123,.08],['red',1091,167,.12],
+        ['red',1017,217,.18],['red',950,262,.11]]],
+      ['fork',[1083,514],.48,.25,.10,.95,[
+        ['red',745,127,.07],['amber',673,197,.08],
+        ['red',604,249,.15],['red',539,298,.21]]],
+      ['twig',[1301,306],.38,.26,-.20,.94,[
+        ['amber',1168,114,-.12],['red',1099,155,.02],
+        ['red',1042,191,.12],['red',972,248,.05]]],
+      ['twig',[963,391],.41,.19,.09,.84,[
+        ['amber',1163,122,.1],['amber',1090,164,.06],
+        ['gold',1020,213,.15],['amber',957,258,.17]]]
+    ],
+    leafSockets: {gold:[[79,660],[158,699]],amber:[[498,651],[561,703]],red:[[928,664],[1015,714]]},
+    clusterScale: {gold:.185, amber:.176, red:.169},
+    leafScale: {gold:.061, amber:.060, red:.063},
+    neighborhoodScale: [1.07, 1.04, 1, .94, .96],
+    canopySites: [
+      [[160,445,'gold'],[406,378,'gold'],[625,280,'gold'],[770,223,'gold'],
+        [953,177,'amber'],[1108,119,'amber'],[1285,88,'amber'],[1448,52,'red']],
+      [[196,617,'red'],[330,502,'amber'],[445,460,'amber'],[720,444,'amber'],
+        [1155,343,'amber'],[1280,315,'red'],[1427,274,'red']],
+      [[170,620,'red'],[295,602,'amber'],[389,748,'red'],[521,768,'red'],
+        [688,797,'red'],[900,725,'red'],[1015,650,'amber'],[1160,549,'red'],
+        [1396,332,'red'],[1480,312,'red']]
+    ],
+  },
+  bamboo: {
+    label: '青竹',
+    looseLeafScale: .22,
+    dropCap: 2,
+    freqScale: 1.18,
+    woodPaths: [
+      [
+        [[1350,108,11],[1230,148,9],[1100,152,8],[950,156,7],[780,180,6],[620,232,5]]
+      ],
+      [
+        [[1380,260,15],[1260,222,13],[1140,186,12],[1000,174,10],[850,186,9],[700,220,7]],
+        [[1375,290,13],[1300,365,11],[1220,445,9],[1145,535,7]]
+      ],
+      [
+        [[1580,-8,25],[1535,55,23],[1490,120,21],[1445,182,19],[1390,240,17],[1320,300,15],[1245,368,13],[1175,445,11]],
+        [[1460,155,15],[1340,185,13],[1215,200,11],[1085,192,9],[955,200,7]],
+        [[1510,82,11],[1405,110,9],[1295,115,7],[1175,130,6]]
+      ]
+    ],
+    brushBranches: normalizeBrushBranches([
+      [[580,250],[310,395],[220,78]],
+      [[850,185],[600,195],[210,72]],
+      [[1100,175],[840,325],[215,76]],
+      [[1280,120],[1140,115],[170,68]],
+      [[1040,260],[760,385],[210,76]],
+      [[1260,330],[1050,440],[190,76]],
+      [[1240,420],[1100,635],[160,86]],
+      [[1360,300],[1345,475],[150,82]],
+      [[1445,182],[1310,265],[165,72]]
+    ]),
+    sprites: {
+      fork:  [0,0,420,415,400,80],
+      twig:  [420,0,420,415,800,83],
+      gold:  [0,415,420,415,385,506],
+      amber: [420,415,420,415,800,506],
+      red:   [840,415,421,415,1225,506],
+      leafRed:   [0,830,420,417,345,917],
+      leafGold:  [420,830,420,417,766,920],
+      leafAmber: [840,830,421,417,1182,916]
+    },
+    twigRows: [
+      ['twig',[785,345],.34,.22,.12,1.08,[
+        ['gold',714,150,.06],['amber',646,257,.14],['amber',579,284,.18]]],
+      ['fork',[1095,295],.38,.24,.08,.98,[
+        ['amber',294,191,.04],['red',226,240,.12],['red',159,319,.18]]],
+      ['twig',[1215,435],.35,.23,.14,1.04,[
+        ['amber',714,150,.08],['red',646,257,.15],['red',579,284,.20]]],
+      ['fork',[1375,265],.36,.22,-.06,.92,[
+        ['red',294,191,-.04],['amber',226,240,.06],['red',159,319,.14]]]
+    ],
+    leafSockets: {gold:[[140,660],[210,610]],amber:[[555,655],[625,605]],red:[[980,655],[1055,605]]},
+    clusterScale: {gold:.172, amber:.168, red:.165},
+    leafScale: {gold:.066, amber:.066, red:.068},
+    neighborhoodScale: [1.04, 1.0, .98, .94],
+    canopySites: [
+      [[240,420,'gold'],[390,340,'gold'],[540,180,'gold'],[730,270,'gold'],
+        [960,260,'amber'],[1160,130,'amber'],[1140,620,'gold']],
+      [[250,480,'gold'],[460,360,'amber'],[680,320,'amber'],[880,260,'amber'],
+        [1070,480,'amber'],[1150,620,'amber']],
+      [[740,420,'amber'],[860,330,'red'],[1040,420,'red'],[1160,560,'red'],
+        [1280,450,'red'],[1360,390,'red'],[1310,160,'red']]
+    ],
+  }
+};
+for (const cfg of Object.values(treeConfigs)) {
+  cfg.woodSegments = cfg.woodPaths.map(paths => paths.flatMap(path => path.slice(1).map((p, i) => [path[i], p])));
+}
 // Legacy photographed rain plate has its own painted forks.
 const legacyRainWoodPaths = [
   [[1615,0,25],[1571,35,24],[1496,88,22],[1441,124,20],[1388,160,18],
@@ -320,11 +435,12 @@ const legacyRainWoodPaths = [
 ];
 const legacyRainWood = legacyRainWoodPaths.flatMap(path=>path.slice(1).map((p,i)=>[path[i],p]));
 
-function foliageFlex(u,v,index,legacyRain=false){
+function foliageFlex(u,v,index,legacyRain=false,treeId=currentTree){
   if(u<(legacyRain?.52:.63) || v>.46)return 1;
   const x=u*sourceW, y=v*sourceH;
   let flexibility=1;
-  for (const [[ax,ay,ar],[bx,by,br]] of legacyRain ? legacyRainWood : woodSegments[index]){
+  const segs = legacyRain ? legacyRainWood : treeConfigs[treeId].woodSegments[index];
+  for (const [[ax,ay,ar],[bx,by,br]] of segs){
     const dx=bx-ax, dy=by-ay;
     const t=clamp(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy));
     const distance=Math.hypot(x-ax-t*dx,y-ay-t*dy);
@@ -333,7 +449,7 @@ function foliageFlex(u,v,index,legacyRain=false){
   return flexibility;
 }
 
-function woodMaskGLSL(){
+function woodMaskGLSL(woodSegs){
   // Work in units of the source height to stay within fragment float precision.
   const vec=point=>'vec3('+point.map(n=>(n/sourceH).toFixed(7)).join(',')+')';
   const body=segments=>segments.map(([a,b])=>`    flex=min(flex,woodFalloff(p,${vec(a)},${vec(b)}));`).join('\n');
@@ -351,18 +467,20 @@ float foliageFlex(vec2 uv,float layer){
   if(u_legacy>0.5){
 ${body(legacyRainWood)}
   }else if(layer<1.0){
-${body(woodSegments[0])}
+${body(woodSegs[0])}
   }else if(layer<4.0){
-${body(woodSegments[1])}
+${body(woodSegs[1])}
   }else{
-${body(woodSegments[2])}
+${body(woodSegs[2])}
   }
   return flex;
 }`;
 }
 
 
-const FS=`
+function buildCanopyFS(treeId) {
+  const cfg = treeConfigs[treeId];
+  return `
 precision mediump float;
 varying vec2 v_uv;
 uniform sampler2D u_tex;
@@ -379,8 +497,8 @@ uniform float u_snowCover;
 uniform float u_dusk;
 uniform float u_night;
 uniform float u_lightOn;
-${branchBrushGLSL()}
-${woodMaskGLSL()}
+${branchBrushGLSL(cfg.brushBranches)}
+${woodMaskGLSL(cfg.woodSegments)}
 // Feathered local patches keep each selected cluster moving around its own
 // attachment point while blending it back into the original painted layer.
 vec2 patchTurn(vec2 uv, vec2 center, vec2 radius, vec2 pivot, float angle){
@@ -491,33 +609,45 @@ void main(){
   }
   gl_FragColor=col;
 }`;
+}
+const gpuPrograms={};
 let gpu=null;
+function compileCanopyProgram(treeId){
+  if(gpuPrograms[treeId])return gpuPrograms[treeId];
+  const compile=(type,source)=>{
+    const shader=gl.createShader(type);
+    gl.shaderSource(shader,source); gl.compileShader(shader);
+    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(shader));
+    return shader;
+  };
+  const program=gl.createProgram();
+  gl.attachShader(program,compile(gl.VERTEX_SHADER,VS));
+  gl.attachShader(program,compile(gl.FRAGMENT_SHADER,buildCanopyFS(treeId)));
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);
+  const corner=gl.getAttribLocation(program,'a_pos');
+  gl.enableVertexAttribArray(corner);
+  gl.vertexAttribPointer(corner,2,gl.FLOAT,false,0,0);
+  const U={};
+  for(const name of ['u_rect','u_size','u_tex','u_dryTex','u_bend','u_amp','u_time','u_seed','u_detail',
+    'u_branches[0]','u_snowShed[0]','u_brushing','u_rain','u_legacy','u_snowMode','u_snowCover','u_dusk','u_night','u_lightOn'])U[name]=gl.getUniformLocation(program,name);
+  gpuPrograms[treeId]={program,U};
+  return gpuPrograms[treeId];
+}
+function useCanopyProgram(treeId){
+  if(!gl)return;
+  gpu=compileCanopyProgram(treeId);
+  gl.useProgram(gpu.program);
+}
 if(gl){
   try{
-    const compile=(type,source)=>{
-      const shader=gl.createShader(type);
-      gl.shaderSource(shader,source); gl.compileShader(shader);
-      if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(shader));
-      return shader;
-    };
-    const program=gl.createProgram();
-    gl.attachShader(program,compile(gl.VERTEX_SHADER,VS));
-    gl.attachShader(program,compile(gl.FRAGMENT_SHADER,FS));
-    gl.linkProgram(program);
-    if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));
-    gl.useProgram(program);
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0,1,0,0,1,1,1]),gl.STATIC_DRAW);
-    const corner=gl.getAttribLocation(program,'a_pos');
-    gl.enableVertexAttribArray(corner);
-    gl.vertexAttribPointer(corner,2,gl.FLOAT,false,0,0);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);   // matches premultiplied output
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
-    const U={};
-    for(const name of ['u_rect','u_size','u_tex','u_dryTex','u_bend','u_amp','u_time','u_seed','u_detail',
-      'u_branches[0]','u_snowShed[0]','u_brushing','u_rain','u_legacy','u_snowMode','u_snowCover','u_dusk','u_night','u_lightOn'])U[name]=gl.getUniformLocation(program,name);
-    gpu={program,U};
+    useCanopyProgram(currentTree);
   }catch(error){console.warn('WebGL canopy unavailable',error);gpu=null;}
 }
 stage.dataset.renderer=gpu?'webgl':'canvas2d';
@@ -536,38 +666,59 @@ function uploadCanopyTextures(images){
   });
 }
 
-function loadWeatherArtwork(kind){
-  if(weatherCache.has(kind))return weatherCache.get(kind);
-  function load(src){
-    return new Promise((resolve,reject)=>{
-      const image=new Image();
-      image.onload=()=>resolve(image);
-      image.onerror=()=>reject(new Error('天气图层读取失败'));
-      image.src=src;
-    });
-  }
-  const paths=weatherArt[kind];
+function loadImageAsset(src){
+  return new Promise((resolve,reject)=>{
+    const image=new Image();
+    image.onload=()=>resolve(image);
+    image.onerror=()=>reject(new Error('素材图层读取失败'));
+    image.src=src;
+  });
+}
+
+function loadBaseArtwork(treeId){
+  if(baseCache.has(treeId))return baseCache.get(treeId);
+  const paths=trees[treeId].layers;
+  const promise=Promise.all(rows.map(row=>loadImageAsset(paths[row.name]))).then(images=>{
+    if(images.some(image=>image.naturalWidth!==sourceW||image.naturalHeight!==sourceH)){
+      throw new Error('树冠底图尺寸不一致');
+    }
+    const sites=scanCanopyWeather(images,sourceW,sourceH,artDepth,(u,v,layer)=>foliageFlex(u,v,layer,false,treeId));
+    return {
+      images,
+      textures:uploadCanopyTextures(images),
+      hit:sites.hit,
+      snowSites:sites,
+    };
+  });
+  baseCache.set(treeId,promise);
+  promise.catch(()=>baseCache.delete(treeId));
+  return promise;
+}
+
+function loadWeatherArtwork(treeId,kind){
+  const cacheKey=`${treeId}:${kind}`;
+  if(weatherCache.has(cacheKey))return weatherCache.get(cacheKey);
+  const paths=trees[treeId].weather[kind];
+  const rain=kind==='rain'||kind==='rainLegacy';
+  const snow=kind==='snow';
+  const legacy=kind==='rainLegacy';
   const promise=Promise.all([
-    Promise.all(rows.map(row=>load(paths[row.name]))),
-    load(paths.atlas),
-    paths.wash?load(paths.wash):null,
-  ]).then(([pieces,atlas,wash])=>{
+    Promise.all(rows.map(row=>loadImageAsset(paths[row.name]))),
+    loadImageAsset(paths.atlas),
+  ]).then(([pieces,atlas])=>{
     if(pieces.some(image=>image.naturalWidth!==sourceW||image.naturalHeight!==sourceH)||
       atlas.naturalWidth!==1261||atlas.naturalHeight!==1247){
       throw new Error('天气图层尺寸与原画坐标不一致');
     }
-    const rain=kind==='rain'||kind==='rainLegacy';
-    const snow=kind==='snow';
-    const legacy=kind==='rainLegacy';
-    const sites=scanCanopyWeather(pieces,sourceW,sourceH,artDepth,(u,v,layer)=>foliageFlex(u,v,layer,legacy),rain,legacy?5:10);
+    const sites=scanCanopyWeather(pieces,sourceW,sourceH,artDepth,(u,v,layer)=>foliageFlex(u,v,layer,legacy,treeId),rain,legacy?5:10);
     return {
-      images:pieces,atlas,wash,textures:uploadCanopyTextures(pieces),hit:sites.hit,
+      images:pieces,atlas,wash:rain?sharedWashImage:null,textures:uploadCanopyTextures(pieces),hit:sites.hit,
       rain:rain?createCanopyWeather($('weather-layer'),sites,legacy):null,
       snow:snow?createCanopySnow($('weather-layer'),sites):null,
     };
   });
-  weatherCache.set(kind,promise);
-  promise.catch(()=>weatherCache.delete(kind));
+  weatherCache.set(cacheKey,promise);
+  promise.catch(()=>weatherCache.delete(cacheKey));
   return promise;
 }
 
@@ -809,13 +960,19 @@ function updateControls(){
   $('seek').disabled=!loaded||!duration[mode];
   $('seek').max=duration[mode]||5;
   showProgress();
-  document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
+  document.querySelectorAll('[data-tree]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tree===currentTree));
+  document.querySelectorAll('[data-mode]').forEach(b=>{
+    b.setAttribute('aria-pressed',b.dataset.mode===mode);
+    if(b.dataset.mode==='rainLegacy'||b.dataset.mode==='snowLegacy')b.hidden=!weatherArt[b.dataset.mode];
+  });
   $('replay').disabled=!loaded||!duration[mode];
   $('pause').disabled=!playing&&!paused;
   $('pause').textContent=paused?'继续':'暂停';
   $('theme').setAttribute('aria-pressed',!dark);
   $('light-option').hidden=!canopyLighting[mode];
-  $('status').textContent=!loaded?'正在载入枫枝素材…':pendingMode?'正在载入'+modes[pendingMode]+'图层…':
+  const h1=document.querySelector('.workspace h1');
+  if(h1)h1.textContent=`${treeConfigs[currentTree].label}风动预览`;
+  $('status').textContent=!loaded?'正在载入枝叶素材…':pendingMode?'正在载入'+modes[pendingMode]+'图层…':
     artworkError||(!duration[mode]?modes[mode]+' · 原画':
       `${modes[mode]} · ${paused?'已暂停':playing?weatherLiveStatus():repeat?'等待下次播放':'播放完毕'}`);
 }
@@ -837,7 +994,7 @@ async function start(next){
     pendingMode=next;
     updateControls();
     try{
-      artwork=await loadWeatherArtwork(next);
+      artwork=await loadWeatherArtwork(currentTree,next);
     }catch(error){
       if(wanted!==selection)return;
       pendingMode=null;
@@ -846,6 +1003,8 @@ async function start(next){
       console.error(error);
       return;
     }
+  }else if(next==='snow'){
+    defaultArtwork.snow||=createCanopySnow($('weather-layer'),defaultArtwork.snowSites);
   }
   if(wanted!==selection)return;
   pendingMode=null;
@@ -873,6 +1032,40 @@ async function start(next){
   updateControls();
   if(playing||canAnimateAmbient())wake();
 }
+async function selectTree(treeId){
+  if(!loaded||treeId===currentTree||!trees[treeId])return;
+  const wanted=++selection;
+  clearTimeout(timer);timer=0;
+  artworkError='';
+  pendingMode=mode;
+  updateControls();
+  let nextBase;
+  try{
+    nextBase=await loadBaseArtwork(treeId);
+  }catch(error){
+    if(wanted!==selection)return;
+    pendingMode=null;
+    artworkError=treeConfigs[treeId].label+'素材读取失败';
+    updateControls();
+    console.error(error);
+    return;
+  }
+  if(wanted!==selection)return;
+  pendingMode=null;
+  currentTree=treeId;
+  weatherArt=trees[treeId].weather;
+  defaultArtwork=nextBase;
+  activeArtwork=null;
+  const cfg=treeConfigs[treeId];
+  useCanopyProgram(treeId);
+  brush.setTree(cfg.brushBranches,cfg.freqScale);
+  foregroundLayer.setTree(cfg,trees[treeId].atlas);
+  let nextMode=mode;
+  if((nextMode==='rainLegacy'||nextMode==='snowLegacy')&&!weatherArt[nextMode]){
+    nextMode=nextMode==='rainLegacy'?'rain':'snow';
+  }
+  await start(nextMode);
+}
 function wake(){
   if(!request&&!document.hidden)request=requestAnimationFrame(tick);
 }
@@ -898,6 +1091,7 @@ function tick(now){
   if(playing||canAnimateAmbient())wake();
 }
 
+document.querySelectorAll('[data-tree]').forEach(b=>b.addEventListener('click',()=>selectTree(b.dataset.tree)));
 document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>start(b.dataset.mode)));
 $('replay').onclick=()=>start(mode);
 $('pause').onclick=()=>{
@@ -940,92 +1134,54 @@ const foregroundLayer = (() => {
   const artworkHeight = artworkWidth*sourceH/sourceW;
   const originalScale = artworkWidth/sourceW;
   const root = {x:artworkWidth,y:0};
-  const sprites = {
-  fork:  [420,0,421,429,793,83],
-  twig:  [841,0,420,429,1221,80],
-  gold:  [0,429,420,387,393,491],
-  amber: [420,429,421,387,799,497],
-  red:   [841,429,420,387,1234,490],
-  leafRed:   [0,816,420,431,336,892],
-  leafGold:  [420,816,421,431,754,892],
-  leafAmber: [841,816,420,431,1187,888]
-};
-const nodes = [], renderOrder = [];
-function node(kind, parent, sprite, attach, sx, sy, rest = 0, flex = 1, brushSlot){
-  const result = {kind,parent,sprite:sprites[sprite],attach,sx,sy,rest,flex,
-    brushIndex:parent===trunk?brushBranches.length+brushSlot:parent.brushIndex,
-    brushRoot:parent===trunk?null:parent.brushRoot??parent,
-    x:0,y:0,worldAngle:0,phase:nodes.length*2.37,windX:parent===trunk?attach[0]/sourceW:parent.windX};
-  nodes.push(result);
-  return result;
-}
-const trunk = root;
-// Anchor each foreground branch to a position on the original painting.
-const twigRows = [
-  ['fork',[620,611],.52,.23,.16,1.1,[
-    ['amber',741,136,-.04],['red',664,208,.04],
-    ['red',574,280,.23],['red',501,309,.26]]],
-  ['twig',[803,706],.45,.24,.07,1.02,[
-    ['amber',1162,123,.08],['red',1091,167,.12],
-    ['red',1017,217,.18],['red',950,262,.11]]],
-  ['fork',[1083,514],.48,.25,.10,.95,[
-    ['red',745,127,.07],['amber',673,197,.08],
-    ['red',604,249,.15],['red',539,298,.21]]],
-  ['twig',[1301,306],.38,.26,-.20,.94,[
-    ['amber',1168,114,-.12],['red',1099,155,.02],
-    ['red',1042,191,.12],['red',972,248,.05]]],
-  ['twig',[963,391],.41,.19,.09,.84,[
-    ['amber',1163,122,.1],['amber',1090,164,.06],
-    ['gold',1020,213,.15],['amber',957,258,.17]]]
-];
-const leafNames = {gold:'leafGold',amber:'leafAmber',red:'leafRed'};
-const leafSockets = {gold:[[79,660],[158,699]],amber:[[498,651],[561,703]],red:[[928,664],[1015,714]]};
-// These values are based on the painted leaf size, not the sprite sheet cell size.
-const clusterScale = {gold:.185, amber:.176, red:.169};
-const leafScale = {gold:.061, amber:.060, red:.063};
-const neighborhoodScale = [1.07, 1.04, 1, .94, .96];
-twigRows.forEach(([sprite,attach,sx,sy,rest,flex,clusters], row) => {
-  const twig = node('twig',trunk,sprite,attach,sx,sy,rest,flex,row);
-  renderOrder.push(twig);
-  let leafIndex=0;
-  clusters.forEach(([name,x,y,angle], index) => {
-    const size = clusterScale[name]*neighborhoodScale[row];
-    const cluster = node('cluster',twig,name,[x,y],size,size,angle,.70 + ((row*3+index*5)%7)*.09);
-    renderOrder.push(cluster);
-    if (index < 1 || (row+index)%3 === 0) return;
-    const leafSize = leafScale[name]*neighborhoodScale[row];
-    const leaf = node('leaf',cluster,leafNames[name],leafSockets[name][(row+index)%2],leafSize,leafSize,(row%3-1)*.32);
-    leaf.dropOrder = leafIndex*twigRows.length+row;
-    leafIndex++;
-    renderOrder.push(leaf);
-  });
-});
+  const trunk = root;
+  const leafNames = {gold:'leafGold',amber:'leafAmber',red:'leafRed'};
+  let sprites, nodes = [], renderOrder = [], legacyRainForeground = [], canopySites = [];
 
-  // Legacy photographed rain foreground stickers (used only in rainLegacy mode).
-  const legacyRainForeground = [
-    ['cluster','amber',[599,297],.092,.07],
-    ['cluster','red',[1204,422],.094,-.08],
-    ['leaf','leafGold',[283,412],.048,-.08],
-    ['leaf','leafAmber',[582,452],.052,.12],
-    ['leaf','leafRed',[816,602],.051,-.16],
-    ['leaf','leafRed',[1168,567],.054,.10],
-    ['leaf','leafRed',[1449,353],.046,.06]
-  ].map(([kind,name,attach,size,angle],index)=>node(kind,trunk,name,attach,size,size,angle,.78,index));
+  function node(kind, parent, sprite, attach, sx, sy, rest = 0, flex = 1, brushSlot){
+    const result = {kind,parent,sprite:sprites[sprite],attach,sx,sy,rest,flex,
+      brushIndex:parent===trunk?brush.branchCount+brushSlot:parent.brushIndex,
+      brushRoot:parent===trunk?null:parent.brushRoot??parent,
+      x:0,y:0,worldAngle:0,phase:nodes.length*2.37,windX:parent===trunk?attach[0]/sourceW:parent.windX};
+    nodes.push(result);
+    return result;
+  }
 
-  // Leaf clusters sampled from the actual paintings, from the far left tips to
-  // the upper and outer right edge, including the rear gold and middle layers.
-  const canopySites = [
-    [[160,445,'gold'],[406,378,'gold'],[625,280,'gold'],[770,223,'gold'],
-      [953,177,'amber'],[1108,119,'amber'],[1285,88,'amber'],[1448,52,'red']],
-    [[196,617,'red'],[330,502,'amber'],[445,460,'amber'],[720,444,'amber'],
-      [1155,343,'amber'],[1280,315,'red'],[1427,274,'red']],
-    [[170,620,'red'],[295,602,'amber'],[389,748,'red'],[521,768,'red'],
-      [688,797,'red'],[900,725,'red'],[1015,650,'amber'],[1160,549,'red'],
-      [1396,332,'red'],[1480,312,'red']]
-  ].flatMap((points,layer)=>points.map(([px,py,color])=>{
-    const size=leafScale[color]*(.78+.11*layer);
-    return {px,py,layer,sprite:sprites[leafNames[color]],sx:size,sy:size};
-  }));
+  function buildTreeRig(cfg) {
+    sprites = cfg.sprites;
+    nodes = [];
+    renderOrder = [];
+    cfg.twigRows.forEach(([sprite,attach,sx,sy,rest,flex,clusters], row) => {
+      const twig = node('twig',trunk,sprite,attach,sx,sy,rest,flex,row);
+      renderOrder.push(twig);
+      let leafIndex=0;
+      clusters.forEach(([name,x,y,angle], index) => {
+        const size = cfg.clusterScale[name]*cfg.neighborhoodScale[row];
+        const cluster = node('cluster',twig,name,[x,y],size,size,angle,.70 + ((row*3+index*5)%7)*.09);
+        renderOrder.push(cluster);
+        if (index < 1 || (row+index)%3 === 0) return;
+        const leafSize = cfg.leafScale[name]*cfg.neighborhoodScale[row];
+        const leaf = node('leaf',cluster,leafNames[name],cfg.leafSockets[name][(row+index)%2],leafSize,leafSize,(row%3-1)*.32);
+        leaf.dropOrder = leafIndex*cfg.twigRows.length+row;
+        leafIndex++;
+        renderOrder.push(leaf);
+      });
+    });
+    legacyRainForeground = [
+      ['cluster','amber',[599,297],.092,.07],
+      ['cluster','red',[1204,422],.094,-.08],
+      ['leaf','leafGold',[283,412],.048,-.08],
+      ['leaf','leafAmber',[582,452],.052,.12],
+      ['leaf','leafRed',[816,602],.051,-.16],
+      ['leaf','leafRed',[1168,567],.054,.10],
+      ['leaf','leafRed',[1449,353],.046,.06]
+    ].map(([kind,name,attach,size,angle],index)=>node(kind,trunk,name,attach,size,size,angle,.78,index));
+    canopySites = cfg.canopySites.flatMap((points,layer)=>points.map(([px,py,color])=>{
+      const size=cfg.leafScale[color]*(.78+.11*layer);
+      return {px,py,layer,sprite:sprites[leafNames[color]],sx:size,sy:size};
+    }));
+  }
+  buildTreeRig(treeConfigs[currentTree]);
 
 
 
@@ -1241,7 +1397,7 @@ twigRows.forEach(([sprite,attach,sx,sy,rest,flex,clusters], row) => {
       for(const n of foreground){
         if(n.kind!=='leaf'||brushLeaves.has(n))continue;
         const position=[n.x/artworkWidth,n.y/artworkHeight];
-        if(index>=brushBranches.length ? n.brushIndex!==index : brush.branchAt(...position)!==index)continue;
+        if(index>=brush.branchCount ? n.brushIndex!==index : brush.branchAt(...position)!==index)continue;
         const d=distance(position);
         if(d<nearest){attached=n;nearest=d;}
       }
@@ -1391,9 +1547,19 @@ twigRows.forEach(([sprite,attach,sx,sy,rest,flex,clusters], row) => {
     tintedAtlas.night = buildTintedAtlas(art, 'brightness(0.56) saturate(0.72) contrast(1.12) hue-rotate(-14deg)');
     if(loaded)paint();
   };
-  art.src=__FOREGROUND_ATLAS__;
-  return {paint:paintForeground,weatherPosition,foregroundHit,get hasBrushLeaves(){return brushLeaves.size>0;},
-    clearBrushLeaves(){brushLeaves.clear();nextRainLeafTime=0;},sites:canopySites.map(site=>({x:site.px/sourceW,y:site.py/sourceH}))};
+  art.src=trees[currentTree].atlas;
+  function setTree(cfg, atlasSrc) {
+    brushLeaves.clear();
+    velocities.clear();
+    nextRainLeafTime = 0;
+    buildTreeRig(cfg);
+    if (art.src !== atlasSrc) {
+      tintedAtlas.dusk = tintedAtlas.night = null;
+      art.src = atlasSrc;
+    }
+  }
+  return {paint:paintForeground,weatherPosition,foregroundHit,setTree,get hasBrushLeaves(){return brushLeaves.size>0;},
+    clearBrushLeaves(){brushLeaves.clear();nextRainLeafTime=0;},get sites(){return canopySites.map(site=>({x:site.px/sourceW,y:site.py/sourceH}));}};
 })();
 $('foreground').onchange=paint;
 $('light').onchange=()=>{if(loaded){previousBend=[NaN,NaN,NaN];paint();}};
@@ -1414,21 +1580,10 @@ document.addEventListener('visibilitychange',()=>{
   else if(loaded)paint();
 });
 resize();
-// onload rather than decode(): a backgrounded tab defers decode() and the scene would
-// sit on "loading" forever while the artwork is actually ready.
-let waiting=layerImages.length;
-const artworkReady=()=>{
-  if(--waiting>0)return;
+loadBaseArtwork(currentTree).then(base=>{
   if(gl&&!gpu){$('status').textContent='树枝绘制初始化失败，请尝试用其他浏览器打开。';return;}
-  try {
-    const sites=scanCanopyWeather(layerImages,sourceW,sourceH,artDepth,foliageFlex);
-    defaultArtwork={images:layerImages,textures:uploadCanopyTextures(layerImages),hit:sites.hit};
-    activeArtwork=defaultArtwork;
-  }catch(error){
-    console.error('树枝素材加载失败',error);
-    $('status').textContent='树枝素材加载失败，请尝试用其他浏览器打开。';
-    return;
-  }
+  defaultArtwork=base;
+  activeArtwork=defaultArtwork;
   window.addEventListener('mousemove',(event)=>{
     if(reduce.matches||document.hidden||event.buttons){brush.forgetPointer();return;}
     let awake=brush.move(event.clientX,event.clientY,event.timeStamp,scene,activeArtwork.hit,foregroundLayer.foregroundHit,mode==='snow');
@@ -1437,9 +1592,7 @@ const artworkReady=()=>{
   },{passive:true});
   window.addEventListener('blur',()=>{brush.forgetPointer();rainWash.clearWakes();});
   loaded=true;paint();updateControls();
-};
-layerImages.forEach(img=>{
-  if(img.complete&&img.naturalWidth){artworkReady();return;}
-  img.onload=artworkReady;
-  img.onerror=()=>{$('status').textContent='素材未载入：请确认三张枫枝图片仍在网页旁边。';};
+}).catch(error=>{
+  console.error('树枝素材加载失败',error);
+  $('status').textContent='素材未载入：请确认网页与资源文件完整。';
 });

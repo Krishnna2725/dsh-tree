@@ -1,36 +1,63 @@
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const root = new URL('../', import.meta.url);
 const layers = ['back', 'middle', 'front'];
-const weatherDirs = [
-  ['rain', 'rain', true],
-  ['rainLegacy', 'rain-legacy', true],
-  ['snow', 'snow', false],
-  ['snowLegacy', 'snow-legacy', false],
-];
 const read = (path, encoding) => readFile(new URL(path, root), encoding);
 const pngUrl = async (name) => `data:image/png;base64,${await read(`assets/${name}`, 'base64')}`;
 
-const [template, source, brush, weather, light, atlas, ...textures] = await Promise.all([
+async function loadSet(prefix, hasAtlas = true) {
+  const pieces = hasAtlas ? [...layers, 'atlas'] : [...layers];
+  const files = await Promise.all(pieces.map((piece) => pngUrl(`${prefix}/${piece}.png`)));
+  return Object.fromEntries(pieces.map((piece, index) => [piece, files[index]]));
+}
+
+const [template, source, brush, weather, light, sharedWash, mapleLayers, mapleAtlas,
+  mapleRain, mapleRainLegacy, mapleSnow, mapleSnowLegacy,
+  bambooBase, bambooRain, bambooSnow] = await Promise.all([
   read('src/preview.html', 'utf8'),
   read('src/wind-preview.js', 'utf8'),
   read('src/canopy-brush.js', 'utf8'),
   read('src/canopy-weather.js', 'utf8'),
   read('src/canopy-light.js', 'utf8'),
+  pngUrl('weather/rain/wash.png'),
+  Promise.all(layers.map((layer) => pngUrl(`maple-${layer}.png`))),
   pngUrl('maple-sprite-atlas.png'),
-  ...layers.map((layer) => pngUrl(`maple-${layer}.png`)),
+  loadSet('weather/rain'),
+  loadSet('weather/rain-legacy'),
+  loadSet('weather/snow'),
+  loadSet('weather/snow-legacy'),
+  loadSet('bamboo'),
+  loadSet('bamboo/weather/rain'),
+  existsSync(new URL('assets/bamboo/weather/snow/front.png', root))
+    ? loadSet('bamboo/weather/snow')
+    : Promise.resolve(null),
 ]);
 
-const canopy = Object.fromEntries(layers.map((layer, index) => [layer, textures[index]]));
-const weatherArt = Object.fromEntries(await Promise.all(weatherDirs.map(async ([mode, dir, hasWash]) => {
-  const pieces = [...layers, 'atlas', ...(hasWash ? ['wash'] : [])];
-  const files = await Promise.all(pieces.map((piece) => pngUrl(`weather/${dir}/${piece}.png`)));
-  return [mode, Object.fromEntries(pieces.map((piece, index) => [piece, files[index]]))];
-})));
+const trees = {
+  maple: {
+    layers: Object.fromEntries(layers.map((layer, index) => [layer, mapleLayers[index]])),
+    atlas: mapleAtlas,
+    weather: {
+      rain: mapleRain,
+      rainLegacy: mapleRainLegacy,
+      snow: mapleSnow,
+      snowLegacy: mapleSnowLegacy,
+    },
+  },
+  bamboo: {
+    layers: Object.fromEntries(layers.map((layer) => [layer, bambooBase[layer]])),
+    atlas: bambooBase.atlas,
+    weather: {
+      rain: bambooRain,
+      ...(bambooSnow ? { snow: bambooSnow } : {}),
+    },
+  },
+};
+
 const script = source
-  .replace('__CANOPY_TEXTURES__', () => JSON.stringify(canopy))
-  .replace('__WEATHER_ART__', () => JSON.stringify(weatherArt))
-  .replace('__FOREGROUND_ATLAS__', () => JSON.stringify(atlas));
+  .replace('__TREES__', () => JSON.stringify(trees))
+  .replace('__SHARED_WASH__', () => JSON.stringify(sharedWash));
 const html = template.replace('__PREVIEW_SCRIPT__', () => `\n'use strict';\n${brush}\n${weather}\n${light}\n${script}`);
 
 await mkdir(new URL('dist/', root), { recursive: true });

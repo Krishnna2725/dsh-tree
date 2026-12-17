@@ -1,7 +1,14 @@
 // Each ellipse runs along a visible side branch, from its fork into its leaves.
 // Coordinates and radii are in the shared 1618 × 972 artwork.
 const brushWidth = 1618, brushHeight = 972;
-const brushBranches = [
+function normalizeBrushBranches(raw) {
+  return raw.map(([pivot, crown, radius]) => {
+    const dx = crown[0] - pivot[0], dy = crown[1] - pivot[1];
+    const length = Math.hypot(dx, dy);
+    return { pivot, crown, radius, axis: [dx / length, dy / length] };
+  });
+}
+const mapleBrushBranches = normalizeBrushBranches([
   [[530,467], [262,426], [208,66]],  // Far gold spray
   [[921,220], [640,249], [245,74]],  // Upper gold spray
   [[838,341], [545,421], [257,69]],  // Middle orange spray
@@ -11,11 +18,7 @@ const brushBranches = [
   [[1224,372], [1048,548], [214,83]], // Lower right fork
   [[1362,183], [1403,316], [131,83]], // Right red spray
   [[1244,125], [1007,132], [218,83]], // Upper orange spray
-].map(([pivot,crown,radius]) => {
-  const dx=crown[0]-pivot[0], dy=crown[1]-pivot[1];
-  const length=Math.hypot(dx,dy);
-  return {pivot,crown,radius,axis:[dx/length,dy/length]};
-});
+]);
 const brushMaxBend = .073;
 
 function brushRegion(branch, x, y) {
@@ -24,16 +27,16 @@ function brushRegion(branch, x, y) {
   return Math.hypot((a*dx+b*dy)/branch.radius[0],(a*dy-b*dx)/branch.radius[1]);
 }
 
-function branchBrushGLSL() {
+function branchBrushGLSL(branches = mapleBrushBranches) {
   const vec = ([x,y]) => `vec2(${x.toFixed(5)},${y.toFixed(5)})`;
   const size = vec([brushWidth,brushHeight]);
-  const expressions = brushBranches.map(({pivot,crown,radius,axis},i) => `
+  const expressions = branches.map(({pivot,crown,radius,axis},i) => `
   moveBranch(point,${vec(pivot)},${vec(crown)},${vec(radius)},${vec(axis)},u_branches[${Math.floor(i/3)}][${i%3}],offset,coverage);`).join('');
-  const shedExpressions = brushBranches.map(({crown,radius,axis},i) => `
+  const shedExpressions = branches.map(({crown,radius,axis},i) => `
   accumShed(point,${vec(crown)},${vec(radius)},${vec(axis)},u_snowShed[${Math.floor(i/3)}][${i%3}],shed);`).join('');
   return `
-uniform vec3 u_branches[${Math.ceil(brushBranches.length/3)}];
-uniform vec3 u_snowShed[${Math.ceil(brushBranches.length/3)}];
+uniform vec3 u_branches[${Math.ceil(branches.length/3)}];
+uniform vec3 u_snowShed[${Math.ceil(branches.length/3)}];
 uniform float u_brushing;
 void moveBranch(vec2 point,vec2 pivot,vec2 crown,vec2 radius,vec2 axis,float angle,inout vec2 offset,inout float coverage){
   if(abs(angle)<.0001)return;
@@ -72,13 +75,15 @@ vec2 branchPush(vec2 uv){
 }`;
 }
 
-function createCanopyBrush(foregroundCount) {
-  const springs = Array.from({length:brushBranches.length+foregroundCount},(_,index) => ({
-    angle:0, velocity:0, frequency:index<brushBranches.length ? 6.5+index%4*.38 : 7.2+index%3*.45
+function createCanopyBrush(foregroundCount, initialBranches = mapleBrushBranches) {
+  let branches = initialBranches;
+  let freqScale = 1;
+  const springs = Array.from({length:9+foregroundCount},(_,index) => ({
+    angle:0, velocity:0, frequency:index<9 ? 6.5+index%4*.38 : 7.2+index%3*.45
   }));
   const angles = new Float32Array(springs.length);
-  const paintedAngles = new Float32Array(Math.ceil(brushBranches.length/3)*3);
-  const snowShed = new Float32Array(Math.ceil(brushBranches.length/3)*3);
+  const paintedAngles = new Float32Array(9);
+  const snowShed = new Float32Array(9);
   const snowBursts = [];
   let lastSnowBurst = -Infinity;
   let previous;
@@ -91,7 +96,7 @@ function createCanopyBrush(foregroundCount) {
 
   function branchAt(u, v) {
     let best = 1, winner = -1;
-    brushBranches.forEach((branch,index) => {
+    branches.forEach((branch,index) => {
       const distance=brushRegion(branch,u*brushWidth,v*brushHeight);
       if(distance<best){
         best=distance;
@@ -124,7 +129,7 @@ function createCanopyBrush(foregroundCount) {
       const tx=u-bx, ty=v-by;
       const index=branchAt(tx,ty);
       if(index>=0 && hit(tx,ty)){
-        contact={u:tx,v:ty,index,pivot:brushBranches[index].pivot};
+        contact={u:tx,v:ty,index,pivot:branches[index].pivot};
         break;
       }
     }
@@ -136,7 +141,7 @@ function createCanopyBrush(foregroundCount) {
     // Leaf drag adds a small sideways bend on strokes along the twig.
     const torque=(armX*dy-armY*dx)/(leverage*distance) - .24*dx/distance;
     const speed=distance/Math.max(time-old.time,9);
-    const sprite=index>=brushBranches.length;
+    const sprite=index>=branches.length;
     const strokeWidth=sprite?Math.max(13,scene.w*.047):Math.max(28,scene.w*.105);
     const sweep=clamp(distance/strokeWidth,0,.86);
     const impulse=2.05*torque*sweep*(.49+.51*smooth(speed/1.1));
@@ -145,7 +150,7 @@ function createCanopyBrush(foregroundCount) {
 
     // Record per-branch snow-shedding impulse and burst site when brushing snowy boughs.
     if (recordSnow) {
-      const shedIdx=index<brushBranches.length?index:branchAt(u,v);
+      const shedIdx=index<branches.length?index:branchAt(u,v);
       const shake=clamp(Math.abs(impulse)*1.55+sweep*.28,0,.92);
       if(shedIdx>=0&&shake>.08){
         snowShed[shedIdx]=clamp(snowShed[shedIdx]+shake*.58,0,.92);
@@ -177,7 +182,7 @@ function createCanopyBrush(foregroundCount) {
     springs.forEach((spring, index) => {
       const f = spring.frequency;
       spring.velocity -= (spring.angle * f * f + spring.velocity * 1.32 * f) * dt;
-      const limit=index<brushBranches.length ? brushMaxBend : .19;
+      const limit=index<branches.length ? brushMaxBend : .19;
       const next = spring.angle + spring.velocity * dt;
       spring.angle = clamp(next,-limit,limit);
       if (next !== spring.angle) spring.velocity = 0;
@@ -185,9 +190,9 @@ function createCanopyBrush(foregroundCount) {
         spring.angle = spring.velocity = 0;
       }
       if (spring.angle || spring.velocity) active = true;
-      if (spring.angle && index<brushBranches.length) painted = true;
+      if (spring.angle && index<branches.length) painted = true;
       angles[index] = spring.angle;
-      if(index<brushBranches.length)paintedAngles[index]=spring.angle;
+      if(index<branches.length)paintedAngles[index]=spring.angle;
     });
   }
 
@@ -195,7 +200,7 @@ function createCanopyBrush(foregroundCount) {
     if (!painted) return [0, 0];
     const px=u*brushWidth, py=v*brushHeight;
     let x=0,y=0,total=0;
-    brushBranches.forEach((branch,index)=>{
+    branches.forEach((branch,index)=>{
       const angle=angles[index];
       if(Math.abs(angle)<.0001)return;
       const weight=1-smooth((brushRegion(branch,px,py)-.29)/.71);
@@ -238,7 +243,7 @@ function createCanopyBrush(foregroundCount) {
 
   function stepSnow(dt, refillRate = 1) {
     let hasShed = false;
-    for (let i = 0; i < brushBranches.length; i++) {
+    for (let i = 0; i < branches.length; i++) {
       if (snowShed[i] > 0) {
         snowShed[i] = Math.max(0, snowShed[i] - dt * .022 * refillRate);
         if (snowShed[i] > .002) hasShed = true;
@@ -251,14 +256,23 @@ function createCanopyBrush(foregroundCount) {
   function shedAt(u, v) {
     const px = u * brushWidth, py = v * brushHeight;
     let shed = 0;
-    for (let i = 0; i < brushBranches.length; i++) {
+    for (let i = 0; i < branches.length; i++) {
       const amount = snowShed[i];
       if (amount < .002) continue;
-      const dist = brushRegion(brushBranches[i], px, py) / 1.08;
+      const dist = brushRegion(branches[i], px, py) / 1.08;
       const w = 1 - smooth((dist - .22) / .78);
       if (w * amount > shed) shed = w * amount;
     }
     return clamp(shed, 0, 1);
+  }
+
+  function setTree(nextBranches, nextFreqScale = 1) {
+    branches = nextBranches;
+    freqScale = nextFreqScale;
+    springs.forEach((spring, index) => {
+      spring.frequency = (index < branches.length ? 6.5 + index % 4 * .38 : 7.2 + index % 3 * .45) * freqScale;
+    });
+    clear();
   }
 
   function clear() {
@@ -275,8 +289,9 @@ function createCanopyBrush(foregroundCount) {
   }
 
   return {
-    move, step, stepSnow, clear, offset, position, angles, paintedAngles, snowShed, shedAt,
+    move, step, stepSnow, clear, setTree, offset, position, angles, paintedAngles, snowShed, shedAt,
     branchAt, takeRelease, takeSnowBursts,
+    get branchCount() { return branches.length; },
     forgetPointer() { previous = undefined; },
     get painted() { return painted; },
     get hasSnowShed() { return snowShed.some(v => v > .002); },
