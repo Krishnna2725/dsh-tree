@@ -518,6 +518,112 @@
   overflow-wrap: anywhere;
 }
 
+.wc-menu .wc-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wc-menu .wc-action {
+  appearance: none;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wc-menu .wc-action:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.wc-menu .wc-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* ── tree placement frame ─────────────────────────────────────────────────── */
+
+.wc-layer .wc-adjust-box {
+  position: absolute;
+  z-index: 90;
+  box-sizing: border-box;
+  border: 1.5px solid var(--dsw-alias-button-primary-fill, #4c8dff);
+  background: rgba(76, 141, 255, 0.04);
+  cursor: move;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+}
+
+.wc-layer .wc-adjust-label {
+  position: absolute;
+  top: -30px;
+  left: 0;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(18, 22, 30, 0.78);
+  color: #fff;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.wc-layer .wc-adjust-label.is-below {
+  top: auto;
+  bottom: -30px;
+}
+
+.wc-layer .wc-adjust-handle {
+  position: absolute;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--dsw-alias-button-primary-fill, #4c8dff);
+  border-radius: 3px;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+  touch-action: none;
+}
+
+.wc-layer .wc-adjust-nw {
+  top: 0;
+  left: 0;
+  transform: translate(-50%, -50%);
+  cursor: nwse-resize;
+}
+
+.wc-layer .wc-adjust-ne {
+  top: 0;
+  right: 0;
+  transform: translate(50%, -50%);
+  cursor: nesw-resize;
+}
+
+.wc-layer .wc-adjust-sw {
+  bottom: 0;
+  left: 0;
+  transform: translate(-50%, 50%);
+  cursor: nesw-resize;
+}
+
+.wc-layer .wc-adjust-se {
+  right: 0;
+  bottom: 0;
+  transform: translate(50%, 50%);
+  cursor: nwse-resize;
+}
+
 /* keyboard focus: only on keyboard-style interaction, never on pointer clicks */
 .wc-settings button:focus-visible,
 .wc-menu button:focus-visible,

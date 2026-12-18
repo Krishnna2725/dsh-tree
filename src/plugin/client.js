@@ -86,6 +86,10 @@ window.__ModuleLoader__.load({
         'savingCity': '正在切换城市…',
         'treeUnavailable': '枫树画面加载失败，天气与配色仍可使用。',
         'close': '关闭',
+        'adjustTree': '调整位置和大小',
+        'finishAdjust': '完成调整',
+        'resetTreeLayout': '恢复默认位置和大小',
+        'adjustHint': '拖动移动 · 拖四角缩放 · Esc 完成',
       },
       en: {
         'nav': 'Weather Canopy',
@@ -128,7 +132,64 @@ window.__ModuleLoader__.load({
         'savingCity': 'Switching city…',
         'treeUnavailable': 'The canopy artwork failed to load; weather and colors still work.',
         'close': 'Close',
+        'adjustTree': 'Adjust position & size',
+        'finishAdjust': 'Done adjusting',
+        'resetTreeLayout': 'Reset position & size',
+        'adjustHint': 'Drag to move · corners to resize · Esc to finish',
       },
+    }
+
+    // v2 stores nx against the main conversation column instead of the whole
+    // viewport, so an older saved position would land in the wrong place.
+    const TREE_LAYOUT_KEY = 'dsh-weather-canopy:tree-layout:v2'
+    function clampNumber(value, min, max) {
+      return Math.max(min, Math.min(max, value))
+    }
+    function readTreeLayout() {
+      try {
+        const raw = window.localStorage.getItem(TREE_LAYOUT_KEY)
+        if (!raw) return null
+        const parsed = JSON.parse(raw)
+        if (!parsed || typeof parsed !== 'object') return null
+        const scale = Number(parsed.scale)
+        const nx = Number(parsed.nx)
+        const ny = Number(parsed.ny)
+        if (!Number.isFinite(scale) || !Number.isFinite(nx) || !Number.isFinite(ny)) return null
+        return {
+          scale: clampNumber(scale, 0.45, 2.4),
+          nx: clampNumber(nx, 0, 1),
+          ny: clampNumber(ny, 0, 1),
+        }
+      } catch (error) {
+        return null
+      }
+    }
+    function writeTreeLayout(layout) {
+      try { window.localStorage.setItem(TREE_LAYOUT_KEY, JSON.stringify(layout)) } catch (error) { /* storage unavailable */ }
+    }
+    function clearTreeLayout() {
+      try { window.localStorage.removeItem(TREE_LAYOUT_KEY) } catch (error) { /* storage unavailable */ }
+    }
+    function layoutFromFrame(frame) {
+      const areaLeft = Number.isFinite(frame.areaLeft) ? frame.areaLeft : 0
+      const areaWidth = Number.isFinite(frame.areaWidth) ? frame.areaWidth : frame.viewportWidth
+      const maxX = areaWidth - frame.width
+      const maxY = frame.viewportHeight - frame.height
+      return {
+        scale: frame.scale,
+        nx: maxX > 0 ? clampNumber((frame.x - areaLeft) / maxX, 0, 1) : 0,
+        ny: maxY > 0 ? clampNumber(frame.y / maxY, 0, 1) : 0,
+      }
+    }
+    // The tree belongs to the main conversation column, not the window: find
+    // that column from the host layout (rightbar's previous sibling).
+    function findMainColumn(host) {
+      if (!host || typeof host.closest !== 'function') return null
+      const overlay = host.closest('[data-shell-overlay]')
+      const frame = overlay && overlay.parentElement
+      if (!frame) return null
+      const rightbar = frame.querySelector(':scope > [data-rightbar-col]')
+      return rightbar ? rightbar.previousElementSibling : null
     }
 
     function errorMessage(error) {
@@ -630,7 +691,7 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function ContextMenu({ rt, snapshot, t, menu, close }) {
+    function ContextMenu({ rt, snapshot, t, menu, close, adjusting, onAdjust, onReset, onFinish }) {
       const ref = useRef(null)
       const [position, setPosition] = useState({ left: menu.x, top: menu.y })
       const state = snapshot.state
@@ -730,15 +791,176 @@ window.__ModuleLoader__.load({
             onChange: (next) => { void rt.store.setPreferences({ showTree: next }) },
           }),
         ]),
+        h('div', { className: 'wc-divider' }),
+        h('div', { className: 'wc-actions' }, [
+          h('button', {
+            type: 'button',
+            className: 'wc-action',
+            disabled: !rt.engine || !rt.ready,
+            onClick: () => {
+              if (adjusting) onFinish()
+              else onAdjust()
+              close()
+            },
+          }, adjusting ? t('finishAdjust') : t('adjustTree')),
+          h('button', {
+            type: 'button',
+            className: 'wc-action',
+            disabled: !rt.engine || !rt.ready,
+            onClick: () => { onReset(); close() },
+          }, t('resetTreeLayout')),
+        ]),
         snapshot.error ? h('p', { className: 'wc-menu-error', role: 'alert' }, snapshot.error) : null,
+      ])
+    }
+
+    function TreeAdjuster({ rt, frame, onFrame, onFinish, t }) {
+      const drag = useRef(null)
+      const frameRef = useRef(frame)
+      frameRef.current = frame
+
+      useEffect(() => {
+        function onPointerDown(event) {
+          const target = event.target
+          if (target && target.closest && (target.closest('.wc-adjust-box') || target.closest('.wc-menu'))) return
+          onFinish()
+        }
+        function onKeyDown(event) {
+          if (event.key === 'Escape') onFinish()
+        }
+        window.addEventListener('pointerdown', onPointerDown, true)
+        window.addEventListener('keydown', onKeyDown, true)
+        return () => {
+          window.removeEventListener('pointerdown', onPointerDown, true)
+          window.removeEventListener('keydown', onKeyDown, true)
+        }
+      }, [onFinish])
+
+      if (!frame) return null
+
+      function applyLayout(next) {
+        const engine = rt.engine
+        if (!engine || !engine.setTreeLayout) return
+        engine.setTreeLayout(next)
+        const actual = engine.treeFrame ? engine.treeFrame() : null
+        if (actual) onFrame(actual)
+      }
+
+      function startDrag(event, mode) {
+        if (event.button !== 0) return
+        const f = frameRef.current
+        if (!f) return
+        event.preventDefault()
+        event.stopPropagation()
+        const areaLeft = Number.isFinite(f.areaLeft) ? f.areaLeft : 0
+        const areaWidth = Number.isFinite(f.areaWidth) ? f.areaWidth : f.viewportWidth
+        const maxX = Math.max(1, areaWidth - f.width)
+        const maxY = Math.max(1, f.viewportHeight - f.height)
+        const west = mode === 'nw' || mode === 'sw'
+        const north = mode === 'nw' || mode === 'ne'
+        drag.current = {
+          mode,
+          pointerId: event.pointerId,
+          startX: event.clientX,
+          startY: event.clientY,
+          frame: f,
+          nx: clampNumber((f.x - areaLeft) / maxX, 0, 1),
+          ny: clampNumber(f.y / maxY, 0, 1),
+          scale: f.scale,
+          fixedX: mode === 'move' ? 0 : west ? f.x + f.width : f.x,
+          fixedY: mode === 'move' ? 0 : north ? f.y + f.height : f.y,
+          startCornerX: mode === 'move' ? 0 : west ? f.x : f.x + f.width,
+          startCornerY: mode === 'move' ? 0 : north ? f.y : f.y + f.height,
+          west,
+          north,
+        }
+        try { event.currentTarget.setPointerCapture(event.pointerId) } catch (error) { /* optional */ }
+      }
+
+      function onPointerMove(event) {
+        const d = drag.current
+        if (!d || event.pointerId !== d.pointerId) return
+        event.preventDefault()
+        const f = d.frame
+        if (d.mode === 'move') {
+          const areaWidth = Number.isFinite(f.areaWidth) ? f.areaWidth : f.viewportWidth
+          const maxX = Math.max(1, areaWidth - f.width)
+          const maxY = Math.max(1, f.viewportHeight - f.height)
+          applyLayout({
+            scale: d.scale,
+            nx: clampNumber(d.nx + (event.clientX - d.startX) / maxX, 0, 1),
+            ny: clampNumber(d.ny + (event.clientY - d.startY) / maxY, 0, 1),
+          })
+          return
+        }
+        const vx = d.startCornerX - d.fixedX
+        const vy = d.startCornerY - d.fixedY
+        const length2 = Math.max(1, vx * vx + vy * vy)
+        const rawRatio = ((event.clientX - d.fixedX) * vx + (event.clientY - d.fixedY) * vy) / length2
+        const ratio = clampNumber(rawRatio, 0.45 / d.scale, 2.4 / d.scale)
+        const newW = f.width * ratio
+        const newH = f.height * ratio
+        const left = d.west ? d.fixedX - newW : d.fixedX
+        const top = d.north ? d.fixedY - newH : d.fixedY
+        const areaLeft = Number.isFinite(f.areaLeft) ? f.areaLeft : 0
+        const areaWidth = Number.isFinite(f.areaWidth) ? f.areaWidth : f.viewportWidth
+        const maxX = Math.max(1, areaWidth - newW)
+        const maxY = Math.max(1, f.viewportHeight - newH)
+        applyLayout({
+          scale: d.scale * ratio,
+          nx: clampNumber((left - areaLeft) / maxX, 0, 1),
+          ny: clampNumber(top / maxY, 0, 1),
+        })
+      }
+
+      function endDrag(event) {
+        const d = drag.current
+        if (!d || event.pointerId !== d.pointerId) return
+        drag.current = null
+        const engine = rt.engine
+        const actual = engine && engine.treeFrame ? engine.treeFrame() : null
+        if (!actual) return
+        onFrame(actual)
+        writeTreeLayout(layoutFromFrame(actual))
+      }
+
+      const corners = ['nw', 'ne', 'sw', 'se']
+      return h('div', {
+        className: 'wc-adjust-box',
+        role: 'group',
+        'aria-label': t('adjustTree'),
+        tabIndex: -1,
+        style: { left: frame.x + 'px', top: frame.y + 'px', width: frame.width + 'px', height: frame.height + 'px' },
+        onPointerDown: (event) => startDrag(event, 'move'),
+        onPointerMove,
+        onPointerUp: endDrag,
+        onPointerCancel: endDrag,
+      }, [
+        h('span', {
+          className: 'wc-adjust-label' + (frame.y < 32 ? ' is-below' : ''),
+        }, t('adjustHint')),
+        ...corners.map((corner) => h('span', {
+          key: corner,
+          className: 'wc-adjust-handle wc-adjust-' + corner,
+          onPointerDown: (event) => startDrag(event, corner),
+        })),
       ])
     }
 
     function CanopyView({ rt, snapshot }) {
       const hostRef = useRef(null)
       const [menu, setMenu] = useState(null)
+      const [adjusting, setAdjusting] = useState(false)
+      const [frame, setFrame] = useState(null)
+      const adjustingRef = useRef(false)
       const t = rt.t
       const closeMenu = React.useCallback(() => setMenu(null), [])
+      const finishAdjust = React.useCallback(() => {
+        adjustingRef.current = false
+        setAdjusting(false)
+        setFrame(null)
+      }, [])
+      adjustingRef.current = adjusting
 
       useEffect(() => {
         const host = hostRef.current
@@ -752,9 +974,26 @@ window.__ModuleLoader__.load({
         rt.ready = false
         rt.scene = null
 
+        let observer = null
+        let observedColumn = null
+        const syncTreeAnchor = () => {
+          const column = findMainColumn(host)
+          if (observer && column && column !== observedColumn) {
+            if (observedColumn) observer.unobserve(observedColumn)
+            observer.observe(column)
+            observedColumn = column
+          }
+          const rect = column && column.getBoundingClientRect()
+          if (rt.engine && rt.engine.setTreeArea) {
+            rt.engine.setTreeArea(rect && rect.width > 0 ? { left: rect.left, right: rect.right } : null)
+          }
+        }
         engine.ready.then(() => {
           if (cancelled) return
+          syncTreeAnchor()
           rt.ready = true
+          const savedLayout = readTreeLayout()
+          if (savedLayout && engine.setTreeLayout) engine.setTreeLayout(savedLayout)
           rt.refreshTheme()
           rt.applyScene()
           engine.resize()
@@ -765,9 +1004,16 @@ window.__ModuleLoader__.load({
           rt.ready = false
         })
 
-        const onResize = () => { rt.engine && rt.engine.resize() }
+        const onResize = () => {
+          syncTreeAnchor()
+          if (rt.engine) rt.engine.resize()
+        }
         const onPointerMove = (event) => {
           if (event.pointerType === 'touch') return
+          if (adjustingRef.current) {
+            if (rt.engine) rt.engine.pointerLeave()
+            return
+          }
           if (event.buttons !== 0) {
             if (rt.engine) rt.engine.pointerLeave()
             return
@@ -781,7 +1027,8 @@ window.__ModuleLoader__.load({
           const target = event.target
           if (target && target.closest && target.closest('button, a, input, textarea, select, label, [role="button"], [role="link"], [role="menuitem"], [contenteditable="true"], .wc-menu')) return
           if (!rt.engine || !rt.ready) return
-          if (!rt.engine.hitTest(event.clientX, event.clientY)) return
+          const inAdjustBox = target && target.closest && target.closest('.wc-adjust-box')
+          if (!inAdjustBox && !rt.engine.hitTest(event.clientX, event.clientY)) return
           event.preventDefault()
           event.stopPropagation()
           event.stopImmediatePropagation()
@@ -793,11 +1040,11 @@ window.__ModuleLoader__.load({
         window.addEventListener('blur', onLeave)
         window.addEventListener('contextmenu', onContextMenu, true)
         document.addEventListener('pointerout', onPointerOut, true)
-        let observer = null
         if (typeof ResizeObserver !== 'undefined') {
           observer = new ResizeObserver(onResize)
           observer.observe(document.documentElement)
         }
+        syncTreeAnchor()
 
         return () => {
           cancelled = true
@@ -818,6 +1065,47 @@ window.__ModuleLoader__.load({
         }
       }, [])
 
+      useEffect(() => {
+        if (!adjusting) return undefined
+        const sync = () => {
+          const engine = rt.engine
+          const next = engine && engine.treeFrame ? engine.treeFrame() : null
+          if (next) setFrame(next)
+        }
+        sync()
+        window.addEventListener('resize', sync)
+        let observer = null
+        if (typeof ResizeObserver !== 'undefined') {
+          const column = hostRef.current ? findMainColumn(hostRef.current) : null
+          observer = new ResizeObserver(sync)
+          observer.observe(document.documentElement)
+          if (column) observer.observe(column)
+        }
+        return () => {
+          window.removeEventListener('resize', sync)
+          if (observer) observer.disconnect()
+        }
+      }, [adjusting, rt])
+
+      function startAdjust() {
+        const engine = rt.engine
+        const next = engine && engine.treeFrame ? engine.treeFrame() : null
+        if (!next) return
+        adjustingRef.current = true
+        setFrame(next)
+        setAdjusting(true)
+      }
+
+      function resetTreeLayout() {
+        clearTreeLayout()
+        const engine = rt.engine
+        if (engine && engine.setTreeLayout) engine.setTreeLayout(null)
+        if (adjusting) {
+          const next = engine && engine.treeFrame ? engine.treeFrame() : null
+          if (next) setFrame(next)
+        }
+      }
+
       const engine = rt.engine
       if (!snapshot || !snapshot.state) {
         // The engine can still be getting its first state; menus are not
@@ -825,7 +1113,13 @@ window.__ModuleLoader__.load({
       }
 
       return h('div', { ref: hostRef, className: 'wc-layer' },
-        menu ? h(ContextMenu, { rt, snapshot, t, menu, close: closeMenu }) : null)
+        adjusting && frame ? h(TreeAdjuster, { rt, frame, onFrame: setFrame, onFinish: finishAdjust, t }) : null,
+        menu ? h(ContextMenu, {
+          rt, snapshot, t, menu, close: closeMenu, adjusting,
+          onAdjust: startAdjust,
+          onReset: resetTreeLayout,
+          onFinish: finishAdjust,
+        }) : null)
     }
 
     function CanopyLayer({ usePanelInfo, rt }) {

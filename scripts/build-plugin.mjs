@@ -159,16 +159,16 @@ const localeEn = {
 }
 const pluginReadme = `# 天气枫树 · Weather Canopy
 
-A living watercolor maple canopy for DeepSeek Harness. It sits in the top-right corner of the main workspace, clear of the layout and click-through, and changes the whole interface palette with the weather.
+为 DeepSeek Harness 打造的水彩天气树冠。枫树默认位于主会话区右上角，随实况天气与昼夜切换场景，并联动调整界面配色。
 
 ## 使用
 
-- 设置 → 天气枫树，或右键落在树叶上，打开设置/快捷菜单。
-- **跟随实况**：开启时每天按本地天气和日出日落自动选择 晴朗 / 下雨 / 下雪 / 晚霞 / 月夜；关闭后可手动选景。
-- **显示枫树**：只暂时隐藏画面，不改配色与偏好；彻底停用请去 DSH 插件列表。
-- **月夜**会把界面切到深色，退出后回到 DSH 原来的浅/深设置；其余场景跟随 DSH 当前主题。
-- 每 15 分钟自动更新天气，也可在设置中手动刷新、搜索城市或使用 IP 自动定位。全部使用免密钥公开接口。
-- 旧版雨、旧版雪对照素材不包含在本 bundle 中。
+- 在「设置 → 天气枫树」打开完整设置，或右键点击树冠打开快捷菜单。
+- **跟随实况**：开启后根据所在城市天气、日出日落与当地时间，自动选择晴朗、下雨、下雪、晚霞或月夜；关闭后可手动选景。
+- **显示枫树**：隐藏树冠画面，不改界面配色与偏好设置；停用插件请在 DSH 插件列表中操作。
+- **位置与大小**：右键树冠选择「调整位置和大小」，拖动框内移动，拖四角等比缩放。按 Esc、「完成调整」或点击框外结束；可随时恢复默认位置和大小。设置保存在当前浏览器。
+- **风与落叶**：鼠标划过树冠会带动枝叶；快速来回滑动会掀起阵风，风越强，落叶越多、飘得越远。雨天叶片湿重更早脱落，雪天叶上的积雪会让下落更迟缓。
+- 天气每 15 分钟自动更新，也可手动刷新、搜索城市或按 IP 自动定位。
 `
 
 // ---- write -----------------------------------------------------------------
@@ -197,4 +197,4 @@ const clientSize = size(path.join(outDir, 'lib', 'client.js'))
 console.log(`built ${path.relative(root, outDir)}`)
 console.log(`  client ${(clientSize / 1024 / 1024).toFixed(2)} MiB`)
 console.log(`  locale: zh, en; icon: ${fs.existsSync(path.join(outDir, 'icon.svg')) ? 'yes' : 'no'}`)
-console.log(`  scenes: ${Object.keys(weather).join(', ')}; legacy excluded: ${!Object.keys(weather).some(k => /Legacy/i.test(k))}`)
+console.log(`  scenes: ${Object.keys(weather).join(', ')}`)

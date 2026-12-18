@@ -113,13 +113,13 @@ function createCanopyBrush(foregroundCount, initialBranches = mapleBrushBranches
     if (!old || time - old.time > 150) return false;
     const dx = x - old.x, dy = y - old.y;
     const distance = Math.hypot(dx, dy);
-    if (distance > 145 || Math.min(y, old.y) > scene.height + 14) return false;
+    if (distance > 145 || Math.min(y, old.y) > scene.y + scene.height + 14) return false;
 
     const steps = Math.ceil(distance / 5);
     let contact;
     for (let step = steps; step >= 1; step--) {
       const u = (mix(old.x, x, step / steps) - scene.x) / scene.w;
-      const v = mix(old.y, y, step / steps) / scene.h;
+      const v = (mix(old.y, y, step / steps) - scene.y) / scene.h;
       const sprite=foregroundHit?.(u,v);
       if(sprite){
         contact={u,v,...sprite};

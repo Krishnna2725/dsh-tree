@@ -62,7 +62,7 @@ function createCanopyLight(airCanvas, leafCanvas, treeCanvas, foregroundCanvas) 
     lastDraw = now;
     wasMoving = moving;
 
-    const { width, height, w, x, dpr } = scene;
+    const { width, height, w, x, y, dpr } = scene;
     const controls = width > 740 ? 120 : 85;
     const from = Math.max(0, Math.floor(x - w * .37));
     const to = Math.min(width - controls, Math.ceil(x + w * 1.04));
@@ -99,7 +99,7 @@ function createCanopyLight(airCanvas, leafCanvas, treeCanvas, foregroundCanvas) 
     const airData = airContext.createImageData(columns, rows);
     const leafData = leafContext.createImageData(columns, rows);
     renderCanopyLight(light, dark, coverage, airData, leafData, {
-      columns, rows, stepX: 1 / (pxW * w), stepY: 1 / (pxH * w), offsetX: (from - x) / w,
+      columns, rows, stepX: 1 / (pxW * w), stepY: 1 / (pxH * w), offsetX: (from - x) / w, offsetY: -y / w,
     }, elapsed);
     airContext.putImageData(airData, 0, 0);
     leafContext.putImageData(leafData, 0, 0);
@@ -113,7 +113,7 @@ function createCanopyLight(airCanvas, leafCanvas, treeCanvas, foregroundCanvas) 
 }
 
 function renderCanopyLight(light, dark, coverage, air, leaves, area, elapsed = 0) {
-  const { columns, rows, stepX, stepY, offsetX } = area;
+  const { columns, rows, stepX, stepY, offsetX, offsetY = 0 } = area;
   const [ox, oy] = light.origin;
   const { slope } = light;
   const color = light.color;
@@ -142,7 +142,7 @@ function renderCanopyLight(light, dark, coverage, air, leaves, area, elapsed = 0
   }
 
   for (let row = 0; row < rows; row++) {
-    const y = (row + .5) * stepY;
+    const y = (row + .5) * stepY + offsetY;
     const bottomFade = 1 - smooth((row / rows - .77) / .22);
     for (let col = 0; col < columns; col++) {
       const x = (col + .5) * stepX + offsetX;

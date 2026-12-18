@@ -40,7 +40,7 @@ function createCanopyEngine(env) {
   function canopyHitTest(clientX, clientY) {
     if (!loaded || !scene || !activeArtwork) return false;
     const u = (clientX - scene.x) / scene.w;
-    const v = clientY / scene.h;
+    const v = (clientY - scene.y) / scene.h;
     if (u < 0 || u > 1 || v < 0 || v > 1) return false;
     if (foregroundLayer.foregroundHit(u, v)) return true;
     return Boolean(activeArtwork.hit && activeArtwork.hit(u, v));
@@ -67,12 +67,25 @@ function createCanopyEngine(env) {
     },
     resize() {
       if (disposed) return;
-      if (loaded) resize();
+      resize();
+    },
+    setTreeLayout(next) {
+      if (disposed) return;
+      applyTreeLayout(next);
+    },
+    setTreeArea(next) {
+      if (disposed) return;
+      applyTreeArea(next);
+    },
+    treeFrame() {
+      if (disposed || !loaded) return null;
+      return treeFrame();
     },
     pointerMove(x, y, timeStamp) {
       if (disposed) return false;
       if (!loaded || !scene || !activeArtwork || reduce.matches || document.hidden) return false;
-      let awake = brush.move(x, y, timeStamp, scene, activeArtwork.hit, foregroundLayer.foregroundHit, mode === 'snow');
+      let awake = pointerWindMove(x, y, timeStamp);
+      if (brush.move(x, y, timeStamp, scene, activeArtwork.hit, foregroundLayer.foregroundHit, mode === 'snow')) awake = true;
       if ((mode === 'rain' || mode === 'snow' || mode === 'dusk' || mode === 'night') &&
           rainWash.pointerMove(x, y, timeStamp, scene)) awake = true;
       if (awake) wake();
@@ -81,6 +94,7 @@ function createCanopyEngine(env) {
     pointerLeave() {
       if (disposed) return;
       brush.forgetPointer();
+      pointerWindForget();
       rainWash.clearWakes();
     },
     hitTest: (clientX, clientY) => !disposed && canopyHitTest(clientX, clientY),

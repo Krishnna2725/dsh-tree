@@ -38,29 +38,82 @@ let sizeScale=2;let lastTime=0, request=0, timer=0, airDrawn=false, particles=[]
 let previousBend=[NaN,NaN,NaN];
 let previousArtwork, previousBrush=false;
 let brushLast=0, brushAccumulator=0;
+// User placement, saved by the plugin. nx/ny are normalised so the tree stays inside
+// the main conversation column (or the viewport when no host column is known) when
+// the window or a sidebar changes size. null means the default canopy spot.
+let treeLayoutScale=1, treeLayoutNX=null, treeLayoutNY=null;
+// Horizontal bounds of the DSH main conversation column, in viewport pixels.
+// null in the standalone preview, where the whole viewport is the stage.
+let treeArea=null;
 const brush=createCanopyBrush(7);
 const sourceW=1618, sourceH=972, artDepth=836;
 
+function applyTreeArea(next){
+  if(next && Number.isFinite(next.left) && Number.isFinite(next.right) && next.right>next.left){
+    treeArea={left:next.left,right:next.right};
+  }else{
+    treeArea=null;
+  }
+}
+
 function resize(){
   const width=document.documentElement.clientWidth;
+  const viewportHeight=innerHeight;
   const reserve=width>740 ? 140 : width>440 ? 92 : 86;
+  const areaLeft=treeArea ? clamp(treeArea.left,0,width) : 0;
+  const areaRight=treeArea ? clamp(treeArea.right,areaLeft,width) : width;
+  const areaWidth=areaRight-areaLeft;
+  // Keep clear of the window controls only when the main column reaches the
+  // window edge; with a right sidebar open the tree hugs the column instead.
+  const rightGap=treeArea ? Math.max(12,reserve-(width-areaRight)) : reserve;
+  const widthBudget=Math.max(80,areaWidth-rightGap-16);
+  const baseScale=Math.min(viewportHeight*.2*.755*sizeScale/artDepth,widthBudget/sourceW);
+  // Never let an enlarged or moved tree leave the main conversation area.
+  const fitScale=Math.max(.04,Math.min(Math.max(80,areaWidth-12)/sourceW,(viewportHeight-12)/sourceH));
+  const layoutScale=clamp(treeLayoutScale,.45,Math.max(1,fitScale/Math.max(.0001,baseScale)));
   // The band grows with the artwork instead of clipping it, so the canopy always shows whole.
-  const scale=Math.min(innerHeight*.2*.755*sizeScale/artDepth,(width-reserve-16)/sourceW);
-  const height=Math.round(artDepth*scale*1.07)+6;
+  const scale=baseScale*layoutScale;
+  const w=sourceW*scale, h=sourceH*scale, depth=artDepth*scale;
+  const defaultHeight=Math.round(artDepth*baseScale*1.07)+6;
+  const naturalX=areaRight-rightGap-w;
+  const maxX=Math.max(0,areaWidth-w), maxY=Math.max(0,viewportHeight-h);
+  const x=treeLayoutNX===null
+    ? clamp(naturalX,areaLeft,areaLeft+maxX)
+    : clamp(areaLeft+treeLayoutNX*maxX,areaLeft,areaLeft+maxX);
+  const y=treeLayoutNY===null ? 0 : clamp(treeLayoutNY*maxY,0,maxY);
+  const height=Math.max(defaultHeight,Math.round(y+artDepth*scale*1.07)+6);
   stage.style.height=height+'px';
   document.documentElement.style.setProperty('--stage-h',height+'px');
-  stage.dataset.label='顶部 '+Math.round(100*artDepth*scale/innerHeight)+'%';
+  stage.dataset.label='顶部 '+Math.round(100*artDepth*scale/viewportHeight)+'%';
   const dpr=Math.min(devicePixelRatio||1,2);
   tree.width=Math.round(width*dpr); tree.height=Math.round(height*dpr);
   air.width=Math.round(width*dpr); air.height=Math.round(height*dpr);
   sky.setTransform(dpr,0,0,dpr,0,0);
   if(gl)gl.viewport(0,0,tree.width,tree.height);
-  const w=sourceW*scale, h=sourceH*scale, depth=artDepth*scale;
-  const x=width-reserve-w;
-  scene={width,height,dpr,w,h,x,depth,airLeft:Math.max(0,x-w*.24),airRight:Math.min(width-reserve+12,x+w*1.02)};
+  scene={width,height,dpr,w,h,x,y,depth,layoutScale:scale/baseScale,areaLeft,areaWidth,airLeft:Math.max(0,x-w*.24),airRight:Math.min(width-reserve+12,x+w*1.02)};
   previousBend=[NaN,NaN,NaN];
   brush.clear();
   if(loaded) paint();
+}
+
+function applyTreeLayout(next){
+  if(next && Number.isFinite(next.scale))treeLayoutScale=clamp(next.scale,.45,2.4);
+  if(next && Number.isFinite(next.nx) && Number.isFinite(next.ny)){
+    treeLayoutNX=clamp(next.nx,0,1);
+    treeLayoutNY=clamp(next.ny,0,1);
+  }else if(next===null){
+    treeLayoutScale=1; treeLayoutNX=null; treeLayoutNY=null;
+  }
+  resize();
+}
+
+function treeFrame(){
+  if(!scene)return null;
+  return {
+    x:scene.x,y:scene.y,width:scene.w,height:scene.h,
+    areaLeft:scene.areaLeft,areaWidth:scene.areaWidth,
+    viewportWidth:scene.width,viewportHeight:innerHeight,scale:scene.layoutScale,
+  };
 }
 
 // One shared wind field travels across the canopy. Spring responses are sampled
@@ -73,7 +126,10 @@ const windChannels = [
   {frequency:6.4,damping:.76,lag:0}
 ];
 const flightTime = 5.15, regrowthTime = 1.65;
-const dropSpacing = .27, regrowthStagger = .035;
+const leafStep = .08;
+// Expected loose leaves per sampled unit of (wind force × leaf exposure).
+// The scheduler samples the wind integral, so leaf count follows wind strength linearly.
+const windLeafFlux = .055;
 const horizontalLeafMotion = .84;
 
 function gustShape(t,front){
@@ -87,66 +143,93 @@ function localWind(wind,t,x){
   const texture=wind.knots;
   const k=clamp(localTime*1.4,0,texture.length-1.001);
   const i=Math.floor(k);
-  const softWind=.095+.10*mix(texture[i],texture[i+1],smooth(k-i));
+  const softWind=(wind.breeze??.095)+(wind.texture??.10)*mix(texture[i],texture[i+1],smooth(k-i));
   let load=softWind;
   for(const front of wind.fronts)load+=front.amp*gustShape(localTime,front);
   return envelope*clamp(load,0,1.2);
 }
 
-function looseLeafSchedule(wind,amp,windEnd){
-  const power=clamp(intensity/.64,0,1.5);
-  const scale=treeConfigs[currentTree].looseLeafScale;
-  const count=Math.round(44*scale*smooth((amp*power-.21)/.66)*Math.pow(density/.58,.75));
-  if(reduce.matches || count===0)return [];
-  const step=.08, slots=[], sites=foregroundLayer.sites;
+function leafFactor(){
+  return (treeConfigs[currentTree].looseLeafScale??1)*density/.58*intensity/.64;
+}
+// Outer, higher sprays face the breeze first; the exposure term only reweights
+// where a leaf lets go, it does not change the linear wind → leaf relationship.
+function leafExposure(x,y){
+  return (.45+.55*clamp(x))*(1-.22*clamp(y));
+}
+
+function looseLeafSchedule(wind,windEnd){
+  if(reduce.matches)return [];
+  const slots=[], sites=foregroundLayer.sites;
   let total=0;
-  for(let t=.25;t<windEnd;t+=step){
+  for(let t=.2;t<windEnd;t+=leafStep){
     for(let site=0;site<sites.length;site++){
       const {x,y}=sites[site];
       const lag=.07+.10*(1-y);
-      const force=localWind(wind,t-lag,x)*power;
-      const before=localWind(wind,t-lag-.19,x)*power;
-      const weight=Math.pow(Math.max(0,force-.32),1.65)*(.65+clamp((force-before)*4,0,1));
+      const force=Math.max(0,localWind(wind,t-lag,x));
+      const weight=force*leafExposure(x,y);
       if(weight===0)continue;
       total+=weight;
       slots.push({t,site,weight,total});
     }
   }
-  if(total===0)return [];
+  const count=Math.round(windLeafFlux*leafFactor()*total);
+  if(!count)return [];
   let slot=0;
   return Array.from({length:count},(_,i)=>{
     const mark=(i+random())/count*total;
     while(slots[slot].total<mark)slot++;
     const s=slots[slot];
-    const release=s.t+(1-(s.total-mark)/s.weight)*step;
+    const release=s.t+(1-(s.total-mark)/s.weight)*leafStep;
     return {release,source:s.site,phase:i*2.39+random(),glide:2*random()-1,
       turn:.75+.65*random(),sail:.70+.51*random(),terminal:69+44*random(),depth:.55+.42*random(),size:.78+.56*random(),
       dx:(random()-.5)*18,dy:(random()-.5)*16};
   }).sort((a,b)=>a.release-b.release);
 }
 
-function makeWind(){
-  const amp=.53+random()*.38;
-  const peak={start:.41+random()*.26,rise:1.07+random()*.57,hold:.08+random()*.35,fall:1.57+random()*.67,amp};
-  const follower={start:peak.start+peak.rise+.36+random()*.72,rise:.85+random()*.51,hold:.10,fall:1.34+random()*.82,amp:.18+random()*.32};
-  const fronts=[peak,follower];
-  if(random()<.40)fronts.push({start:3.55+random()*.95,rise:.72,hold:.07,fall:1.46,amp:.13+random()*.14});
-  const fadeStart=Math.max(...fronts.map(f=>f.start+f.rise+f.hold+f.fall))-.25;
-  const wind={fronts,fadeStart,knots:Array.from({length:24},random),samples:[],flights:new Map(),dropStart:null,dropCount:0};
-  const windEnd=fadeStart+1.65;
-  const threshold=clamp(.67+(.64-intensity)*.40,.50,.86);
-  let above=0;
-  for(let t=0;t<windEnd;t+=windStep){
-    const force=localWind(wind,t,.52)*clamp(intensity/.64,0,1.5);
-    above=force>threshold ? above+windStep : 0;
-    if(!reduce.matches && above>.22 && wind.dropStart===null){wind.dropStart=t;wind.dropCount=treeConfigs[currentTree].dropCap??(amp>.80?3:2);}
+// Each cell describes one natural air movement. Calm cells keep a barely-there
+// breath, breeze cells carry only a shallow swell, and strong cells are the rare
+// gusts whose larger forcing both bends the crown and releases a real leaf-fall.
+function makeWind(withLeaves=true,role='gust'){
+  let fronts=[], breeze, texture;
+  if(role==='calm'){
+    breeze=.003+random()*.003;
+    texture=0;
+  }else if(role==='breeze'){
+    breeze=.009+random()*.006;
+    texture=.010;
+    fronts.push({start:.38+random()*.4,rise:1+random()*.6,hold:.08+random()*.25,fall:1.5+random()*.7,amp:.045+random()*.05});
+  }else{
+    let peakAmp,followerAmp,thirdAmp=0;
+    if(role==='moderate'){
+      breeze=.014+random()*.01;
+      texture=.025;
+      peakAmp=.22+random()*.10;
+      followerAmp=.06+random()*.06;
+    }else if(role==='strong'){
+      breeze=.035+random()*.02;
+      texture=.045;
+      peakAmp=.92+random()*.10;
+      followerAmp=.24+random()*.12;
+      if(random()<.7)thirdAmp=.05+random()*.05;
+    }else{
+      breeze=.085+random()*.04;
+      texture=.09;
+      peakAmp=.53+random()*.38;
+      followerAmp=.18+random()*.32;
+      if(random()<.4)thirdAmp=.13+random()*.14;
+    }
+    const peak={start:.41+random()*.26,rise:1.07+random()*.57,hold:.08+random()*.35,fall:1.57+random()*.67,amp:peakAmp};
+    const follower={start:peak.start+peak.rise+.36+random()*.72,rise:.85+random()*.51,hold:.10,fall:1.34+random()*.82,amp:followerAmp};
+    fronts.push(peak,follower);
+    if(thirdAmp)fronts.push({start:3.55+random()*.95,rise:.72,hold:.07,fall:1.46,amp:thirdAmp});
   }
-  const lastRelease=wind.dropStart===null?0:wind.dropStart+(wind.dropCount-1)*dropSpacing;
-  wind.restoreAt=Math.max(windEnd+.1,lastRelease+flightTime+.20);
-  const leavesReady=wind.dropCount ? wind.restoreAt+regrowthTime+(wind.dropCount-1)*regrowthStagger+.1 : 0;
-  wind.looseLeaves=looseLeafSchedule(wind,amp,windEnd);
+  const fadeStart=fronts.length?Math.max(...fronts.map(f=>f.start+f.rise+f.hold+f.fall))-.25:1.1+random()*.7;
+  const wind={fronts,breeze,texture,fadeStart,knots:Array.from({length:24},random),samples:[],flights:new Map()};
+  const windEnd=fadeStart+1.65;
+  wind.looseLeaves=withLeaves ? looseLeafSchedule(wind,windEnd) : [];
   const looseEnd=wind.looseLeaves.length ? wind.looseLeaves.at(-1).release+flightTime : 0;
-  wind.duration=Math.max(windEnd+2.35,leavesReady,looseEnd);
+  wind.duration=Math.max(windEnd+2.35,looseEnd);
   const length=Math.ceil(wind.duration/windStep)+2;
   for(const {frequency,damping,lag} of windChannels){
     const track=[];
@@ -166,11 +249,16 @@ function makeWind(){
   return {kind:'wind',wind,pulses:[]};
 }
 
-// The five weather scenes keep living between their weather's own slow swells.
-// Build one looping wind field from the existing gust solver so the same spring
-// physics, leaf shapes and anchor logic stay in charge of every bundle of air.
-function makeAmbientWind(){
-  const parts=[makeWind().wind,makeWind().wind,makeWind().wind];
+// A long ambient loop: mostly calm or light air, a couple of smaller swells, and
+// one real gust whose random position keeps the big leaf-fall from feeling timed.
+// Every cell runs the same leaf-flux sampler; nothing suppresses leaves per cell.
+function makeAmbientWind(withLeaves=true){
+  const count=15+Math.floor(random()*4);
+  const strongAt=4+Math.floor(random()*Math.max(1,count-8));
+  const moderateAt=(strongAt+3+Math.floor(random()*(count-6)))%count;
+  const roles=Array.from({length:count},(_,i)=>i===strongAt?'strong':i===moderateAt?'moderate':
+    (random()<.36?'breeze':'calm'));
+  const parts=roles.map(role=>makeWind(withLeaves,role).wind);
   let seconds=0;
   const offsets=parts.map(part=>{const at=seconds;seconds+=part.duration;return at;});
   const frames=Math.ceil(seconds/windStep)+2;
@@ -191,7 +279,104 @@ function makeAmbientWind(){
   });
   looseLeaves.sort((a,b)=>a.release-b.release);
   return {...parts[0],samples,looseLeaves,flights:new Map(),loopLength:seconds,duration:seconds,
-    dropStart:null,dropCount:0,restoreAt:0,leavesReady:0};
+    strongAt,moderateAt};
+}
+
+const pointerWind={fronts:[],leafDebt:0,lastTime:0,lastX:0,lastY:0,lastMoveTime:0,
+  strokeDir:0,strokeDistance:0,strokeTime:0,legSpeed:0,reversals:[],lastTrigger:-Infinity};
+
+function pointerWindAt(t,x){
+  if(t<=0||!pointerWind.fronts.length)return 0;
+  const localTime=t-(1-clamp(x))*.28;
+  let force=0;
+  for(const front of pointerWind.fronts)force+=front.amp*gustShape(localTime,front);
+  return clamp(force,0,1.25);
+}
+
+function resetStroke(state=pointerWind){
+  state.strokeDir=0;
+  state.strokeDistance=0;
+  state.strokeTime=0;
+  state.legSpeed=0;
+  state.reversals.length=0;
+  state.lastMoveTime=0;
+}
+
+function pointerWindForget(){
+  pointerWind.lastTime=0;
+  resetStroke();
+}
+
+function clearPointerWindState(){
+  pointerWind.fronts.length=0;
+  pointerWind.leafDebt=0;
+  pointerWind.lastTrigger=-Infinity;
+  pointerWindForget();
+}
+
+function pointerPathHitsCanopy(x0,y0,x1,y1){
+  if(!scene||!activeArtwork?.hit)return false;
+  const steps=Math.max(1,Math.min(8,Math.ceil(Math.hypot(x1-x0,y1-y0)/24)));
+  for(let i=0;i<=steps;i++){
+    const u=(mix(x0,x1,i/steps)-scene.x)/scene.w;
+    const v=(mix(y0,y1,i/steps)-scene.y)/scene.h;
+    if(u>=0&&u<=1&&v>=0&&v<=1&&activeArtwork.hit(u,v))return true;
+  }
+  return false;
+}
+
+function triggerPointerWind(time,pace){
+  const start=elapsed+.03;
+  pointerWind.fronts.push({start,rise:.22,hold:.42,fall:2.15,amp:.98+.22*pace});
+  pointerWind.fronts.push({start:start+.82,rise:.55,hold:.22,fall:2.05,amp:.30+.12*pace});
+  pointerWind.lastTrigger=time;
+}
+
+// A gust is a hand-driven reversal: quick enough, mostly sideways, touching the
+// crown itself, and turning back within the same short pass. A slow drag across
+// the leaves still moves them through the brush spring, it just is not a gust.
+function pointerWindMove(x,y,time){
+  if(!loaded||!playing||paused||reduce.matches||document.hidden||!activeArtwork||!scene)return false;
+  const state=pointerWind;
+  const dt=time-state.lastTime,prevX=state.lastX,prevY=state.lastY;
+  state.lastX=x;
+  state.lastY=y;
+  state.lastTime=time;
+  if(!Number.isFinite(dt)||dt<=0||dt>180){resetStroke(state);return false;}
+  const dx=x-prevX,dy=y-prevY,dist=Math.hypot(dx,dy);
+  if(dist<2)return false;
+  if(time-state.lastMoveTime>220)resetStroke(state);
+  state.lastMoveTime=time;
+  if(!pointerPathHitsCanopy(prevX,prevY,x,y))return false;
+  const speed=dist/dt;
+  if(speed<.30||Math.abs(dx)<Math.abs(dy)*1.15)return false;
+  const direction=dx>0?1:-1;
+  if(direction!==state.strokeDir){
+    const reversal=state.strokeDir!==0&&state.strokeDistance>=18&&time-state.strokeTime<200;
+    if(reversal)state.reversals.push({time,speed:Math.max(speed,state.legSpeed)});
+    state.strokeDir=direction;
+    state.strokeDistance=dist;
+    state.strokeTime=time;
+    state.legSpeed=speed;
+    if(time-state.lastTrigger>1150){
+      state.reversals=state.reversals.filter(r=>time-r.time<=1050);
+      if(state.reversals.length>=2){
+        const speeds=state.reversals.map(r=>r.speed);
+        const pace=clamp((speeds.reduce((a,b)=>a+b,0)/speeds.length-.30)/.80);
+        triggerPointerWind(time,pace);
+        state.reversals.length=0;
+        state.strokeDir=0;
+        state.strokeDistance=0;
+        state.legSpeed=0;
+        return true;
+      }
+    }
+  }else{
+    state.strokeDistance+=dist;
+    state.strokeTime=time;
+    state.legSpeed=speed;
+  }
+  return pointerWind.fronts.length>0;
 }
 
 function windResponse(t,index,x){
@@ -214,22 +399,21 @@ function leafPressure(t,index){
     const impact=smooth((fall-.28)/.55)*(.022+.032*fall)*(.55+.45*Math.sin(t*3.1+index*2.1));
     base+=impact;
   }
-  if(plan?.wind)base+=Math.max(0,windResponse(t-.055,index,.57))*.91*windGainForMode();
+  if(plan?.wind)base+=Math.max(0,windResponse(t-.055,index,.57))*.91;
+  base+=Math.max(0,pointerWindAt(t,.57))*.91;
   return clamp(base,0,1.3);
-}
-
-function windGainForMode(){
-  return mode==='rain'?.8:mode==='snow'?.52:mode==='dusk'?.7:mode==='night'?.42:mode==='clear'?.82:1;
 }
 
 let plan=null;
 function makePlan(kind){
   if(kind==='wind')return makeWind();
   if(kind==='rain'){
-    return {continuousRain:true,wind:makeAmbientWind(),seed:random()*24,pulses:[],drift:random()*Math.PI*2};
+    // Rain moves leaves through drops and weight, not through a wind-gust loop.
+    return {continuousRain:true,seed:random()*24,pulses:[],drift:random()*Math.PI*2};
   }
   if(kind==='snow'){
-    return {continuousSnow:true,wind:makeAmbientWind(),seed:random()*24,pulses:[],drift:random()*Math.PI*2};
+    // Snow settles and slowly weighs leaves down; gusts have no place in this loop.
+    return {continuousSnow:true,seed:random()*24,pulses:[],drift:random()*Math.PI*2};
   }
   if(kind==='dusk'){
     return {continuousDusk:true,wind:makeAmbientWind(),seed:random()*24,pulses:[],drift:random()*Math.PI*2};
@@ -258,6 +442,7 @@ function pulseAt(t,q){
 }
 function weatherPressure(t){
   if(t<=0||!plan)return 0;
+  if(plan.kind==='wind')return 0;
   if(plan.continuousRain){
     const fall=continuousRainfallAt(t,plan.seed);
     // Water-weight sag: heavier rain gently weighs down soaked flexible tips.
@@ -303,7 +488,8 @@ function weatherPressure(t){
 function bendAt(t,index){
   const {lag,speed,gain}=rows[index];
   let value=weatherPressure((t-lag)*speed);
-  if(plan?.wind)value+=windResponse(t,index,.52)*windGainForMode();
+  if(plan?.wind)value+=windResponse(t,index,.52);
+  value+=pointerWindAt(t,.52);
   return value*gain*intensity*(reduce.matches?.29:1)*.17;
 }
 function stretch(u,bend){return 1+(.50+.72*Math.pow(1-u,1.55))*bend;}
@@ -393,7 +579,6 @@ const treeConfigs = {
   bamboo: {
     label: '青竹',
     looseLeafScale: .22,
-    dropCap: 2,
     freqScale: 1.18,
     woodPaths: [
       [
@@ -754,7 +939,7 @@ function loadWeatherArtwork(treeId,kind){
 }
 
 function drawCanopyGL(bends,press){
-  const {x,w,h,dpr}=scene, U=gpu.U;
+  const {x,y,w,h,dpr}=scene, U=gpu.U;
   gl.clearColor(0,0,0,0);
   gl.clear(gl.COLOR_BUFFER_BIT);
   gl.uniform2f(U.u_size,tree.width,tree.height);
@@ -780,7 +965,7 @@ function drawCanopyGL(bends,press){
     gl.bindTexture(gl.TEXTURE_2D,defaultArtwork.textures[index]);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D,texture);
-    gl.uniform4f(U.u_rect,x*dpr,0,w*dpr,h*dpr);
+    gl.uniform4f(U.u_rect,x*dpr,y*dpr,w*dpr,h*dpr);
     gl.uniform1f(U.u_bend,bends[index]);
     gl.uniform1f(U.u_amp,0.0032*press[index]*leaf);
     gl.uniform1f(U.u_time,elapsed);
@@ -800,18 +985,18 @@ function drawCanopy(bends,press){
   previousBrush=brush.painted;
   if(gpu){drawCanopyGL(bends,press);return;}
   if(!canopy)return;   // WebGL context exists but its program failed: nothing to fall back to
-  const {x,w,h,width,height,dpr}=scene;
+  const {x,y,w,h,width,height,dpr}=scene;
   canopy.setTransform(dpr,0,0,dpr,0,0);
   canopy.clearRect(0,0,width,height);
   function drawLayer(img,bend){
-    if(Math.abs(bend)<.00018){canopy.drawImage(img,x,0,w,h);return;}
+    if(Math.abs(bend)<.00018){canopy.drawImage(img,x,y,w,h);return;}
     // Vertical bands keep their own x and their top edge, then stretch downward: the
     // canopy hangs from the trunk instead of shearing flat.
     const from=Math.round(x*dpr), to=Math.round((x+w)*dpr), step=Math.round(2*dpr);
     for(let p=from;p<to;p+=step){
       const end=Math.min(p+step,to), u=(p-from)/(to-from), span=(end-p)/(to-from);
       const iw=img.width, ih=img.height;
-      canopy.drawImage(img,iw*u,0,iw*span,ih,p/dpr,0,(end-p)/dpr+.7,h*stretch(u+span*.5,bend));
+      canopy.drawImage(img,iw*u,0,iw*span,ih,p/dpr,y,(end-p)/dpr+.7,h*stretch(u+span*.5,bend));
     }
   }
   activeArtwork.images.forEach((img,index)=>drawLayer(img,bends[index]));
@@ -1050,6 +1235,8 @@ async function start(next){
   activeArtwork=artwork;
   mode=next;
   previousBend=[NaN,NaN,NaN];
+  foregroundLayer.clearWindLeaves();
+  clearPointerWindState();
   document.documentElement.dataset.weather=(mode==='rain'||mode==='snow'||mode==='dusk'||mode==='night')?mode:'';
   elapsed=0;
   lastTime=0;
@@ -1112,10 +1299,16 @@ function tick(now){
     const dt=lastTime?Math.min(.05,(now-lastTime)/1000):0;
     if(lastTime)elapsed+=dt;
     lastTime=now;
+    if(dt>0)foregroundLayer.stepWind(dt);
     if(mode==='snow'&&dt>0&&brush.hasSnowShed){
       brush.stepSnow(dt,.45+continuousSnowfallAt(elapsed,plan?.seed||0));
     }
-    if(!endlessModes.has(mode)&&elapsed>=duration[mode]){elapsed=duration[mode];playing=false;updateControls();scheduleNext();}
+    if(!endlessModes.has(mode)&&elapsed>=duration[mode]){
+      elapsed=duration[mode];playing=false;
+      foregroundLayer.clearWindLeaves();
+      clearPointerWindState();
+      updateControls();scheduleNext();
+    }
     else showProgress();
   }
   paint();
@@ -1135,6 +1328,8 @@ $('pause').onclick=()=>{
 $('seek').oninput=e=>{
   clearTimeout(timer);timer=0;
   elapsed=e.target.valueAsNumber;paused=true;playing=false;
+  clearPointerWindState();
+  foregroundLayer.clearWindLeaves();
   updateControls();paint();
 };
 function setTheme(value){
@@ -1185,7 +1380,6 @@ const foregroundLayer = (() => {
     cfg.twigRows.forEach(([sprite,attach,sx,sy,rest,flex,clusters], row) => {
       const twig = node('twig',trunk,sprite,attach,sx,sy,rest,flex,row);
       renderOrder.push(twig);
-      let leafIndex=0;
       clusters.forEach(([name,x,y,angle], index) => {
         const size = cfg.clusterScale[name]*cfg.neighborhoodScale[row];
         const cluster = node('cluster',twig,name,[x,y],size,size,angle,.70 + ((row*3+index*5)%7)*.09);
@@ -1193,8 +1387,6 @@ const foregroundLayer = (() => {
         if (index < 1 || (row+index)%3 === 0) return;
         const leafSize = cfg.leafScale[name]*cfg.neighborhoodScale[row];
         const leaf = node('leaf',cluster,leafNames[name],cfg.leafSockets[name][(row+index)%2],leafSize,leafSize,(row%3-1)*.32);
-        leaf.dropOrder = leafIndex*cfg.twigRows.length+row;
-        leafIndex++;
         renderOrder.push(leaf);
       });
     });
@@ -1270,10 +1462,11 @@ const foregroundLayer = (() => {
   function pose(n,time,bend,pressure,includeBrush=true){
     const p=n.parent;
     const lag=n.kind==='twig'?.15:n.kind==='cluster'?.21:.24;
-    const force=plan?.wind ? windResponse(time-lag,n.kind==='twig'?2:3,n.windX) : weatherPressure(time-lag);
+    const gust=plan?.wind ? windResponse(time-lag,n.kind==='twig'?2:3,n.windX) : 0;
+    const force=(plan?.wind ? 0 : weatherPressure(time-lag))+gust+pointerWindAt(time-lag,n.windX);
     const weight=reduce.matches?.29:1;
     const fine=n.kind==='leaf'?.043:n.kind==='cluster'?.022:.012;
-    const flutter=plan?.wind ? Math.max(0,force) : pressure;
+    const flutter=plan?.wind ? Math.max(0,gust+pointerWindAt(time-lag,n.windX)) : pressure;
     const local=-.083*force*n.flex*intensity*weight+fine*Math.sin(time*7+n.phase)*flutter*leaf*weight;
     if(p===trunk){
       const [px,py]=n.attach;
@@ -1395,27 +1588,94 @@ const foregroundLayer = (() => {
   }
 
   const brushLeaves=new Map();
+  const gustLeaves=[];
   const velocities=new Map();
   let previousPoseTime;
-  let nextRainLeafTime=0;
+  let weatherLeafDebt=0;
 
-  function maybeReleaseRainLeaf(now,bends,press){
-    if(mode!=='rain'||!playing||reduce.matches||!$('foreground').checked)return;
-    const fall=continuousRainfallAt(elapsed,plan?.seed||0);
-    // Occasional heavy rain-soaked leaf detaches only during steady/heavy rain.
-    if(fall<.52||now<nextRainLeafTime)return;
-    if(nextRainLeafTime===0){nextRainLeafTime=now+5500+random()*6500;return;}
-    const interval=mix(15000,7200,smooth((fall-.52)/.42));
-    nextRainLeafTime=now+interval*(.75+random()*.55);
+  // One leaf shape language; only the weather-bound properties differ.
+  // Wet leaves are heavier and fall more steeply, snow-loaded leaves slip slowly.
+  function leafProfile(phase){
+    if(mode==='rain')return {phase,sail:.30,terminal:132+26*random(),glide:(random()-.5)*.22,turn:.40,depth:.94,size:.90+.18*random()};
+    if(mode==='snow')return {phase,sail:.20,terminal:86+18*random(),glide:(random()-.5)*.22,turn:.32,depth:.95,size:.90+.20*random()};
+    return {phase,sail:.70+.51*random(),terminal:69+44*random(),glide:2*random()-1,turn:.75+.65*random(),depth:.55+.42*random(),size:.78+.56*random()};
+  }
+
+  function leafWeatherSusceptibility(){
+    if(mode==='rain')return .40+.24*continuousRainfallAt(elapsed,plan?.seed||0);
+    if(mode==='snow')return .20+.34*snowCoverAt(elapsed,plan?.seed||0)+.08*continuousSnowfallAt(elapsed,plan?.seed||0);
+    return 1;
+  }
+
+  function weatherLeafRate(){
+    if(mode!=='rain'&&mode!=='snow')return 0;
+    const seed=plan?.seed||0,factor=leafFactor();
+    if(mode==='rain')return factor*.09*continuousRainfallAt(elapsed,seed);
+    return factor*.045*(.75*snowCoverAt(elapsed,seed)+.25*continuousSnowfallAt(elapsed,seed));
+  }
+
+  function releasePointerLeaf(weight){
+    let mark=random()*weight;
+    let site=canopySites[canopySites.length-1];
+    for(const candidate of canopySites){
+      const x=candidate.px/sourceW,y=candidate.py/sourceH;
+      const w=Math.max(0,pointerWindAt(elapsed-(.07+.10*(1-y)),x))*leafExposure(x,y);
+      if((mark-=w)<=0){site=candidate;break;}
+    }
+    const profile=leafProfile(site.px*.028+random()*6.28);
+    const start=launchPose(site,elapsed,profile);
+    const before=launchPose(site,elapsed-windStep,profile);
+    const velocity=[(start.x-before.x)/windStep,(start.y-before.y)/windStep];
+    const path=leafTrajectory(start,velocity,profile,profile.phase,(x,y,age,depth)=>{
+      const time=elapsed+age-depth*.18,u=clamp(x/artworkWidth);
+      let force=pointerWindAt(time,u);
+      if(plan?.wind){
+        const local=plan.wind.loopLength?time%plan.wind.loopLength:time;
+        force+=localWind(plan.wind,local,u)*clamp(intensity/.64,0,1.5)*(1-.30*depth);
+      }
+      return {force,direction:-1,time};
+    });
+    gustLeaves.push({path,start:elapsed,site,profile});
+  }
+
+  function releaseWeatherLeaf(){
+    const rain=mode==='rain',seed=plan?.seed||0;
+    const fall=rain?continuousRainfallAt(elapsed,seed):continuousSnowfallAt(elapsed,seed);
     const site=canopySites[Math.floor(random()*canopySites.length)];
+    const phase=site.px*.028+random()*6.28,profile=leafProfile(phase);
     const {px,py,layer}=site;
-    const [x,y]=anchor(px,py,bends[layer],press[layer],elapsed,layer,false);
-    const phase=px*.028+random()*6.28;
-    // Rain-soaked leaves fall heavier and steeper with softer flutter than dry leaves.
-    const profile={phase,sail:.42,terminal:126+30*random(),glide:(random()-.5)*.45,turn:.55,depth:.9,size:.92+.24*random()};
-    const path=leafTrajectory({x,y,angle:(random()-.5)*.5},[-16-fall*14,12],profile,phase,
-      (_x,_y,age)=>({force:(.12+.16*fall)*Math.exp(-age/2.4),direction:-1,time:age}));
-    brushLeaves.set({...site},{path,started:now,attached:false});
+    const [x,y]=anchor(px,py,bendAt(elapsed,layer),leafPressure(elapsed,layer),elapsed,layer,false);
+    const start={x,y,angle:(random()-.5)*.36};
+    const velocity=rain?[-6-fall*10,28+random()*10]:[(random()-.5)*10,8+random()*4];
+    const airflow=rain
+      ?(x,y,age)=>{const force=(.06+.10*fall)*Math.exp(-age/1.8)+pointerWindAt(elapsed+age,clamp(x/artworkWidth))*.45;return {force,direction:-1,time:elapsed+age};}
+      :(x,y,age)=>{const force=.02*Math.exp(-age/2.2)+pointerWindAt(elapsed+age,clamp(x/artworkWidth))*.32;return {force,direction:-1,time:elapsed+age};};
+    gustLeaves.push({path:leafTrajectory(start,velocity,profile,phase,airflow),start:elapsed,site,profile});
+  }
+
+  // All loose leaves are issued by a flux over time, never by a wall-clock timer.
+  // In dry weather wind alone sets the flux; in rain/snow rainfall/snow load add
+  // a background flux and change how readily a gust can take a leaf.
+  function stepWind(dt){
+    if(dt<=0||!playing||paused||reduce.matches||!plan)return;
+    pointerWind.fronts=pointerWind.fronts.filter(front=>elapsed<front.start+front.rise+front.hold+front.fall+.16);
+    if(!pointerWind.fronts.length)pointerWind.leafDebt=0;
+    if(!$('foreground').checked)return;
+    if(mode==='rain'||mode==='snow'){
+      weatherLeafDebt+=weatherLeafRate()*dt;
+      let emitted=0;
+      while(weatherLeafDebt>=1&&emitted++<6){weatherLeafDebt-=1;releaseWeatherLeaf();}
+    }else weatherLeafDebt=0;
+    if(!pointerWind.fronts.length)return;
+    let weight=0;
+    for(const site of canopySites){
+      const x=site.px/sourceW,y=site.py/sourceH;
+      weight+=Math.max(0,pointerWindAt(elapsed-(.07+.10*(1-y)),x))*leafExposure(x,y);
+    }
+    if(weight<=0)return;
+    pointerWind.leafDebt+=windLeafFlux*leafFactor()*leafWeatherSusceptibility()*weight/leafStep*dt;
+    let emitted=0;
+    while(pointerWind.leafDebt>=1&&emitted++<8){pointerWind.leafDebt-=1;releasePointerLeaf(weight);}
   }
 
   function recordBrushRelease(now, bends, press, foreground) {
@@ -1480,10 +1740,6 @@ const foregroundLayer = (() => {
     for(let i=group.length-1;i>=0;i--){
       const n=group[i];
       if(brushLeaves.has(n))continue;
-      const wind=plan?.wind;
-      if(n.kind==='leaf' && wind && n.dropOrder<wind.dropCount &&
-        elapsed>=wind.dropStart+n.dropOrder*dropSpacing &&
-        elapsed<wind.restoreAt+n.dropOrder*regrowthStagger+.1)continue;
       const [sx,sy,w,h,px,py]=n.sprite;
       const dx=u*artworkWidth-n.x,dy=v*artworkHeight-n.y;
       const c=Math.cos(n.worldAngle),s=Math.sin(n.worldAngle);
@@ -1499,12 +1755,13 @@ const foregroundLayer = (() => {
 
   function paintForeground(bends,press,snowCover=0){
     currentSnowCover=snowCover;
-    const {x,w,dpr,width}=scene;
-    const height=Math.ceil(innerHeight*.70);
+    const {x,y,w,dpr,width}=scene;
+    const height=Math.max(1,Math.ceil(innerHeight));
     if(canvas.width!==Math.round(width*dpr) || canvas.height!==Math.round(height*dpr)){
       canvas.width=Math.round(width*dpr);
       canvas.height=Math.round(height*dpr);
     }
+    canvas.style.height=height+'px';
     ctx.setTransform(dpr,0,0,dpr,0,0);
     ctx.clearRect(0,0,width,height);
     if(!(activeArtwork.atlas||art).naturalWidth)return;
@@ -1513,9 +1770,8 @@ const foregroundLayer = (() => {
     const dt=previousPoseTime?clamp((now-previousPoseTime)/1000,1/120,.16):.016;
     previousPoseTime=now;
     const scale=w/artworkWidth;
-    ctx.translate(x,0);
+    ctx.translate(x,y);
     ctx.scale(scale,scale);
-    const airborne=[];
     const wind=plan?.wind;
     const foreground=mode==='rainLegacy'?legacyRainForeground:renderOrder;
     for (const n of foreground){
@@ -1524,7 +1780,6 @@ const foregroundLayer = (() => {
       if(n.kind==='leaf')velocities.set(n,[(n.x-x)/dt,(n.y-y)/dt]);
     }
     recordBrushRelease(now,bends,press,foreground);
-    maybeReleaseRainLeaf(now,bends,press);
     for (const n of showForeground?foreground:[]){
       const detached=brushLeaves.get(n);
       if(detached){
@@ -1533,15 +1788,6 @@ const foregroundLayer = (() => {
         if(regrowth>0)draw(n,n.x,n.y,n.worldAngle,regrowth,1,.78+.22*regrowth);
         continue;
       }
-      if(wind && n.kind==='leaf' && n.dropOrder>=0 && n.dropOrder<wind.dropCount){
-        const release=wind.dropStart+n.dropOrder*dropSpacing;
-        if(elapsed>=release && elapsed<release+flightTime){airborne.push({n,release});continue;}
-        if(elapsed>=release+flightTime){
-          const growth=smooth((elapsed-wind.restoreAt-n.dropOrder*regrowthStagger)/regrowthTime);
-          if(growth>0)draw(n,n.x,n.y,n.worldAngle,growth,1,.78+.22*growth);
-          continue;
-        }
-      }
       draw(n,n.x,n.y,n.worldAngle);
     }
     for(const [n,flight] of brushLeaves){
@@ -1549,8 +1795,12 @@ const foregroundLayer = (() => {
       if(age>=flightTime+(flight.attached?regrowthTime:0)){brushLeaves.delete(n);continue;}
       if(age<flightTime&&(!flight.attached||showForeground))paintFlight(flight.path,n,age,scale);
     }
+    for(let i=gustLeaves.length-1;i>=0;i--){
+      const flight=gustLeaves[i],age=elapsed-flight.start;
+      if(age>=flightTime){gustLeaves.splice(i,1);continue;}
+      if(age>=0&&showForeground)paintFlight(flight.path,flight.site,age,scale,flight.profile);
+    }
     if(!wind||!showForeground)return;
-    for(const {n,release} of airborne)drawFlight(wind,n,release,scale);
     const leafTime=wind.loopLength?elapsed%wind.loopLength:elapsed;
     for(const leaf of wind.looseLeaves){
       if(leaf.release>leafTime)break;
@@ -1561,7 +1811,7 @@ const foregroundLayer = (() => {
     if(mode==='rainLegacy')layer=2;
     const [x,y]=anchor(px,py,bendAt(time,layer),leafPressure(time,layer),time,layer,includeBrush);
     const scale=scene.w/artworkWidth;
-    return [scene.x+x*scale,y*scale];
+    return [scene.x+x*scale,scene.y+y*scale];
   }
   const tintedAtlas = { dusk: null, night: null };
   function buildTintedAtlas(img, filter) {
@@ -1582,22 +1832,29 @@ const foregroundLayer = (() => {
   art.src=trees[currentTree].atlas;
   function setTree(cfg, atlasSrc) {
     brushLeaves.clear();
+    gustLeaves.length=0;
+    weatherLeafDebt=0;
     velocities.clear();
-    nextRainLeafTime = 0;
     buildTreeRig(cfg);
     if (art.src !== atlasSrc) {
       tintedAtlas.dusk = tintedAtlas.night = null;
       art.src = atlasSrc;
     }
   }
-  return {paint:paintForeground,weatherPosition,foregroundHit,setTree,get hasBrushLeaves(){return brushLeaves.size>0;},
-    clearBrushLeaves(){brushLeaves.clear();nextRainLeafTime=0;},get sites(){return canopySites.map(site=>({x:site.px/sourceW,y:site.py/sourceH}));}};
+  function clearWindLeaves(){gustLeaves.length=0;weatherLeafDebt=0;}
+  return {paint:paintForeground,weatherPosition,foregroundHit,setTree,stepWind,
+    get hasBrushLeaves(){return brushLeaves.size>0||gustLeaves.length>0;},
+    get windLeaves(){return gustLeaves;},
+    get weatherLeafDebt(){return weatherLeafDebt;},
+    clearWindLeaves,clearBrushLeaves(){brushLeaves.clear();clearWindLeaves();},
+    get sites(){return canopySites.map(site=>({x:site.px/sourceW,y:site.py/sourceH}));}};
 })();
 $('foreground').onchange=paint;
 $('light').onchange=()=>{if(loaded){previousBend=[NaN,NaN,NaN];paint();}};
 window.addEventListener('resize',resize);
 reduce.addEventListener('change',()=>{
   brush.clear();
+  clearPointerWindState();
   foregroundLayer.clearBrushLeaves();
   if(loaded)paint();
 });
@@ -1606,6 +1863,7 @@ document.addEventListener('visibilitychange',()=>{
     cancelAnimationFrame(request);
     request=0;lastTime=0;brushLast=0;brushAccumulator=0;
     brush.clear();
+    clearPointerWindState();
     rainWash.clearWakes();
     foregroundLayer.clearBrushLeaves();
   }else if(playing)wake();
@@ -1617,12 +1875,13 @@ loadBaseArtwork(currentTree).then(base=>{
   defaultArtwork=base;
   activeArtwork=defaultArtwork;
   window.addEventListener('mousemove',(event)=>{
-    if(reduce.matches||document.hidden||event.buttons){brush.forgetPointer();return;}
-    let awake=brush.move(event.clientX,event.clientY,event.timeStamp,scene,activeArtwork.hit,foregroundLayer.foregroundHit,mode==='snow');
+    if(reduce.matches||document.hidden||event.buttons){brush.forgetPointer();pointerWindForget();return;}
+    let awake=pointerWindMove(event.clientX,event.clientY,event.timeStamp);
+    if(brush.move(event.clientX,event.clientY,event.timeStamp,scene,activeArtwork.hit,foregroundLayer.foregroundHit,mode==='snow'))awake=true;
     if((mode==='rain'||mode==='snow'||mode==='dusk'||mode==='night')&&rainWash.pointerMove(event.clientX,event.clientY,event.timeStamp,scene))awake=true;
     if(awake)wake();
   },{passive:true});
-  window.addEventListener('blur',()=>{brush.forgetPointer();rainWash.clearWakes();});
+  window.addEventListener('blur',()=>{brush.forgetPointer();pointerWindForget();rainWash.clearWakes();});
   loaded=true;paint();updateControls();
 }).catch(error=>{
   console.error('树枝素材加载失败',error);
