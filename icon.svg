@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="iconTitle iconDesc">
+  <title id="iconTitle">Maple canopy</title>
+  <desc id="iconDesc">A warm amber-to-crimson autumn maple leaf with a cream keyline.</desc>
+  <defs>
+    <linearGradient id="leafFill" gradientUnits="userSpaceOnUse" x1="42" y1="24" x2="214" y2="238">
+      <stop offset="0" stop-color="#FFD36A"/>
+      <stop offset="0.36" stop-color="#FFA33C"/>
+      <stop offset="0.72" stop-color="#E4452B"/>
+      <stop offset="1" stop-color="#B51E38"/>
+    </linearGradient>
+    <clipPath id="leafClip">
+      <path d="M128 14 Q137 44 145 84 Q170 76 205 50 Q193 88 184 112 Q205 125 240 126 Q196 147 172 158 Q180 188 207 208 Q158 187 128 176 Q98 187 49 208 Q76 188 84 158 Q60 147 16 126 Q51 125 72 112 Q63 88 51 50 Q86 76 111 84 Q119 44 128 14 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- outer wine keyline: definition on light surfaces -->
+  <g fill="#5E1520" stroke="#5E1520" stroke-width="10" stroke-linejoin="round">
+    <path d="M122 164 C123 196 121 220 115 242 L129 242 C127 220 128 196 134 164 Z"/>
+    <path d="M128 14 Q137 44 145 84 Q170 76 205 50 Q193 88 184 112 Q205 125 240 126 Q196 147 172 158 Q180 188 207 208 Q158 187 128 176 Q98 187 49 208 Q76 188 84 158 Q60 147 16 126 Q51 125 72 112 Q63 88 51 50 Q86 76 111 84 Q119 44 128 14 Z"/>
+  </g>
+
+  <!-- autumn body with cream keyline: definition on dark surfaces -->
+  <g fill="url(#leafFill)" stroke="#FFEBC9" stroke-width="4" stroke-linejoin="round">
+    <path d="M122 164 C123 196 121 220 115 242 L129 242 C127 220 128 196 134 164 Z"/>
+    <path d="M128 14 Q137 44 145 84 Q170 76 205 50 Q193 88 184 112 Q205 125 240 126 Q196 147 172 158 Q180 188 207 208 Q158 187 128 176 Q98 187 49 208 Q76 188 84 158 Q60 147 16 126 Q51 125 72 112 Q63 88 51 50 Q86 76 111 84 Q119 44 128 14 Z"/>
+  </g>
+
+  <!-- veins -->
+  <g clip-path="url(#leafClip)" fill="none" stroke="#FFF3D8" stroke-opacity="0.66" stroke-width="3" stroke-linecap="round">
+    <path d="M128 170 Q127 112 128 34"/>
+    <path d="M131 166 Q160 118 192 62"/>
+    <path d="M134 168 Q174 151 226 131"/>
+    <path d="M131 174 Q160 183 194 201"/>
+    <path d="M125 166 Q96 118 64 62"/>
+    <path d="M122 168 Q82 151 30 131"/>
+    <path d="M125 174 Q96 183 62 201"/>
+  </g>
+</svg>

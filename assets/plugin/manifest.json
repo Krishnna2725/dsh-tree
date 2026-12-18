@@ -1,0 +1,35 @@
+{
+  "base": {
+    "back": "back.webp",
+    "middle": "middle.webp",
+    "front": "front.webp",
+    "atlas": "atlas.webp"
+  },
+  "weather": {
+    "rain": {
+      "back": "weather/rain/back.webp",
+      "middle": "weather/rain/middle.webp",
+      "front": "weather/rain/front.webp",
+      "atlas": "weather/rain/atlas.webp",
+      "wash": "weather/rain/wash.webp"
+    },
+    "snow": {
+      "back": "weather/snow/back.webp",
+      "middle": "weather/snow/middle.webp",
+      "front": "weather/snow/front.webp",
+      "atlas": "weather/snow/atlas.webp"
+    },
+    "dusk": {
+      "back": "weather/dusk/back.webp",
+      "middle": "weather/dusk/middle.webp",
+      "front": "weather/dusk/front.webp",
+      "atlas": "weather/dusk/atlas.webp"
+    },
+    "night": {
+      "back": "weather/night/back.webp",
+      "middle": "weather/night/middle.webp",
+      "front": "weather/night/front.webp",
+      "atlas": "weather/night/atlas.webp"
+    }
+  }
+}

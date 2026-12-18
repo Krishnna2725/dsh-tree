@@ -1,0 +1,1024 @@
+window.__ModuleLoader__.load({
+  id: 'dsh-weather-canopy',
+  factory(require) {
+    const React = require('react')
+    const createElement = React.createElement
+    // List-style JSX arrays get stable positional keys here; React otherwise logs key warnings.
+    const h = (type, props, ...children) => {
+      if (children.length === 1 && Array.isArray(children[0])) {
+        children = [children[0].map((child, index) => (
+          React.isValidElement(child) && child.key == null
+            ? React.cloneElement(child, { key: 'wc-' + index })
+            : child
+        ))]
+      }
+      return createElement(type, props, ...children)
+    }
+    const { useEffect, useRef, useState } = React
+    const useLayoutEffect = React.useLayoutEffect || React.useEffect
+
+    /*__THEME__*/
+    /*__ENGINE__*/
+    /*__CSS__*/
+
+    const NS = 'dsh-weather-canopy'
+    const PLUGIN_ID = 'dsh-weather-canopy'
+    const STYLE_ID = 'dsh-weather-canopy-style'
+
+    function resolveRootUrl() {
+      const url = new URL(document.baseURI)
+      if (!url.pathname.endsWith('/')) url.pathname = url.pathname.replace(/[^/]*$/, '')
+      url.search = ''
+      url.hash = ''
+      return new URL('dsh-weather-canopy/', url)
+    }
+
+    const ROOT_URL = resolveRootUrl()
+    const API_ROOT = new URL('api/', ROOT_URL).href
+    const ASSET_BASE = new URL('assets/', ROOT_URL).href
+    const REQUEST_TIMEOUT_MS = 45_000
+    let requestTimeoutMessage = 'The request timed out. Please try again.'
+    const NOTICE_KEYS = new Map([
+      ['天气更新失败，正在显示上次缓存的数据', 'noticeStale'],
+      ['自动定位失败，稍后会自动重试', 'noticeAutoLocation'],
+      ['天气暂时无法获取，稍后会自动重试', 'noticeWeather'],
+    ])
+
+    const STRINGS = {
+      zh: {
+        'nav': '天气枫树',
+        'loading': '正在读取天气…',
+        'loadFailed': '天气数据读取失败',
+        'requestTimeout': '请求超时，请稍后重试',
+        'noticeStale': '天气更新失败，正在显示上次缓存的数据',
+        'noticeAutoLocation': '自动定位失败，稍后会自动重试',
+        'noticeWeather': '天气暂时无法获取，稍后会自动重试',
+        'retry': '重试',
+        'refresh': '刷新',
+        'refreshing': '刷新中…',
+        'updatedAt': '更新于 {time}',
+        'notUpdated': '尚未取得天气',
+        'stale': '暂时显示上一次的天气数据。',
+        'noWeatherData': '暂无实况天气',
+        'noLocationShort': '未选择城市',
+        'scene': '场景',
+        'sceneAuto': '由实况决定',
+        'scene.clear': '晴朗',
+        'scene.rain': '下雨',
+        'scene.snow': '下雪',
+        'scene.dusk': '晚霞',
+        'scene.night': '月夜',
+        'follow': '跟随实况',
+        'followNote': '按实况天气和当地昼夜自动切景；关闭后可手动选景。',
+        'showTree': '显示枫树',
+        'showTreeNote': '仅隐藏枫树，界面配色不受影响。',
+        'city': '城市与天气',
+        'searchPlaceholder': '输入城市名',
+        'search': '搜索',
+        'searching': '搜索中…',
+        'autoLocate': '自动定位',
+        'locating': '定位中…',
+        'noLocation': '还没有位置。请搜索城市，或使用自动定位。',
+        'chooseCity': '选择城市',
+        'noResults': '没有找到匹配的城市。',
+        'autoLocateNote': '自动定位根据网络 IP 估算，可能不够精确。',
+        'saving': '保存中…',
+        'savingCity': '正在切换城市…',
+        'treeUnavailable': '枫树画面加载失败，天气与配色仍可使用。',
+        'close': '关闭',
+      },
+      en: {
+        'nav': 'Weather Canopy',
+        'loading': 'Reading the weather…',
+        'loadFailed': 'Weather data is unavailable',
+        'requestTimeout': 'The request timed out. Please try again.',
+        'noticeStale': 'Weather update failed; showing the cached weather.',
+        'noticeAutoLocation': 'Automatic location failed; it will retry automatically.',
+        'noticeWeather': 'Weather is temporarily unavailable; it will retry automatically.',
+        'retry': 'Retry',
+        'refresh': 'Refresh',
+        'refreshing': 'Refreshing…',
+        'updatedAt': 'Updated {time}',
+        'notUpdated': 'No weather fetched yet',
+        'stale': 'Showing the previous weather for now.',
+        'noWeatherData': 'No live weather',
+        'noLocationShort': 'No city selected',
+        'scene': 'Scene',
+        'sceneAuto': 'Follows live conditions',
+        'scene.clear': 'Clear',
+        'scene.rain': 'Rain',
+        'scene.snow': 'Snow',
+        'scene.dusk': 'Dusk',
+        'scene.night': 'Moonlit night',
+        'follow': 'Follow live weather',
+        'followNote': 'Switch scenes automatically from live weather and local daylight. Turn it off to choose a scene yourself.',
+        'showTree': 'Show maple',
+        'showTreeNote': 'Hides the tree only; interface colors stay the same.',
+        'city': 'City & weather',
+        'searchPlaceholder': 'Type a city name',
+        'search': 'Search',
+        'searching': 'Searching…',
+        'autoLocate': 'Locate me',
+        'locating': 'Locating…',
+        'noLocation': 'No location yet. Search for a city or use automatic location.',
+        'chooseCity': 'Choose a city',
+        'noResults': 'No matching city found.',
+        'autoLocateNote': 'Automatic location uses your network IP and may be approximate.',
+        'saving': 'Saving…',
+        'savingCity': 'Switching city…',
+        'treeUnavailable': 'The canopy artwork failed to load; weather and colors still work.',
+        'close': 'Close',
+      },
+    }
+
+    function errorMessage(error) {
+      if (error && typeof error.message === 'string' && error.message) return error.message
+      return String(error)
+    }
+
+    async function requestApi(pathname, options) {
+      const settings = options || {}
+      const controller = new AbortController()
+      const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+      const init = {
+        method: settings.method || 'GET',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      }
+      if (settings.body !== undefined) {
+        init.headers['Content-Type'] = 'application/json'
+        init.body = JSON.stringify(settings.body)
+      }
+      let response
+      let text
+      try {
+        response = await fetch(new URL(pathname, API_ROOT).href, init)
+        text = await response.text()
+      } catch (error) {
+        if (error && error.name === 'AbortError') throw new Error(requestTimeoutMessage)
+        throw new Error(errorMessage(error))
+      } finally {
+        clearTimeout(timeout)
+      }
+      let payload = null
+      if (text) {
+        try { payload = JSON.parse(text) } catch (error) { payload = null }
+      }
+      if (!response.ok) {
+        const message = payload && payload.error && payload.error.message
+          ? payload.error.message
+          : 'HTTP ' + response.status
+        const failure = new Error(message)
+        failure.status = response.status
+        throw failure
+      }
+      return payload
+    }
+
+    async function searchCities(query) {
+      const payload = await requestApi('search?q=' + encodeURIComponent(query))
+      return payload && Array.isArray(payload.results) ? payload.results : []
+    }
+
+    function createStore() {
+      let snapshot = Object.freeze({
+        state: null,
+        loading: true,
+        busy: null,
+        error: null,
+        treeError: null,
+      })
+      let disposed = false
+      let queue = Promise.resolve()
+      const listeners = new Set()
+
+      function set(patch) {
+        if (disposed) return
+        snapshot = Object.freeze(Object.assign({}, snapshot, patch))
+        for (const listener of Array.from(listeners)) {
+          try { listener() } catch (error) { console.error('[weather-canopy] subscriber failed', error) }
+        }
+      }
+
+      function subscribe(listener) {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      }
+
+      function enqueue(task) {
+        const next = queue.then(task, task)
+        queue = next.catch(() => {})
+        return next
+      }
+
+      async function runMutation(busy, run) {
+        return enqueue(async () => {
+          set({ busy, error: null })
+          try {
+            const state = await run()
+            set({ state, busy: null })
+            return state
+          } catch (error) {
+            set({ busy: null, error: errorMessage(error) })
+            return null
+          }
+        })
+      }
+
+      function load() {
+        return enqueue(async () => {
+          set({ loading: true, error: null })
+          try {
+            const state = await requestApi('state')
+            set({ state, loading: false })
+            return state
+          } catch (error) {
+            set({ loading: false, error: errorMessage(error) })
+            return null
+          }
+        })
+      }
+
+      function reload() {
+        return enqueue(async () => {
+          try {
+            const state = await requestApi('state')
+            set({ state, error: null })
+            return state
+          } catch (error) {
+            set({ error: errorMessage(error) })
+            return null
+          }
+        })
+      }
+
+      return {
+        getSnapshot() { return snapshot },
+        subscribe,
+        load,
+        reload,
+        retry: load,
+        setPreferences(patch) {
+          return runMutation('preferences', () => requestApi('preferences', { method: 'POST', body: patch }))
+        },
+        chooseCity(city) {
+          return runMutation('city', () => requestApi('city', { method: 'POST', body: { city } }))
+        },
+        useAutoLocation() {
+          return runMutation('auto', () => requestApi('city', { method: 'POST', body: { auto: true } }))
+        },
+        refresh() {
+          return runMutation('refresh', () => requestApi('refresh', { method: 'POST', body: {} }))
+        },
+        setTreeError(message) {
+          if (snapshot.treeError === message) return
+          set({ treeError: message })
+        },
+        poke() { set({}) },
+        dispose() {
+          disposed = true
+          listeners.clear()
+        },
+      }
+    }
+
+    function formatClock(timestamp) {
+      try {
+        return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date(timestamp))
+      } catch (error) {
+        const date = new Date(timestamp)
+        return String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0')
+      }
+    }
+
+    function locationLabel(location, t) {
+      if (!location || !location.name) return t('noLocation')
+      const region = location.region && location.region !== location.name ? location.region : ''
+      return region ? location.name + ' · ' + region : location.name
+    }
+
+    function busyLabel(busy, t) {
+      if (busy === 'city') return t('savingCity')
+      if (busy === 'auto') return t('locating')
+      if (busy === 'refresh') return t('refreshing')
+      if (busy === 'preferences') return t('saving')
+      return ''
+    }
+
+    function sceneName(scene, t) {
+      return t('scene.' + (SCENES.includes(scene) ? scene : 'clear'))
+    }
+
+    function storeSignature(city, index) {
+      return [city && city.name, city && city.region, city && city.country, city && city.latitude, city && city.longitude, index].join('|')
+    }
+
+    function cityLine(city) {
+      const parts = []
+      if (city.name) parts.push(city.name)
+      if (city.region && city.region !== city.name) parts.push(city.region)
+      else if (city.country && city.country !== city.name) parts.push(city.country)
+      return parts.join(' · ')
+    }
+
+    function useSnapshot(rt) {
+      const [snapshot, setSnapshot] = useState(() => rt.store.getSnapshot())
+      useEffect(() => rt.store.subscribe(() => setSnapshot(rt.store.getSnapshot())), [])
+      return snapshot
+    }
+
+    function Toggle({ checked, onChange, labelId, disabled }) {
+      return h('button', {
+        type: 'button',
+        role: 'switch',
+        'aria-checked': checked,
+        'aria-labelledby': labelId,
+        className: 'wc-toggle' + (checked ? ' is-on' : ''),
+        disabled: Boolean(disabled),
+        onClick: () => { if (!disabled) onChange(!checked) },
+      }, h('span', { className: 'wc-toggle-thumb' }))
+    }
+
+    function SceneButtons({ t, value, disabled, onChange }) {
+      return h('div', { className: 'wc-scenes', role: 'group', 'aria-label': t('scene') },
+        SCENES.map((scene) => h('button', {
+          key: scene,
+          type: 'button',
+          className: 'wc-scene' + (value === scene ? ' is-active' : ''),
+          'aria-pressed': value === scene,
+          disabled: Boolean(disabled),
+          onClick: () => { if (!disabled) onChange(scene) },
+        }, sceneName(scene, t))))
+    }
+
+    function SettingsSection({ rt }) {
+      const snapshot = useSnapshot(rt)
+      const t = rt.t
+      const state = snapshot.state
+      const busy = Boolean(snapshot.busy)
+      const controlsDisabled = !state || busy
+      const preferences = state ? state.preferences : { follow: true, scene: 'clear', showTree: true }
+      const selectedScene = state ? (preferences.follow ? state.resolvedScene : preferences.scene) : 'clear'
+      const [query, setQuery] = useState('')
+      const [results, setResults] = useState(null)
+      const [searching, setSearching] = useState(false)
+      const [searchError, setSearchError] = useState(null)
+      const searchSeq = useRef(0)
+
+      async function onSubmit(event) {
+        event.preventDefault()
+        const q = query.trim()
+        if (!q || searching || busy) return
+        const seq = ++searchSeq.current
+        setSearching(true)
+        setSearchError(null)
+        try {
+          const cities = await searchCities(q)
+          if (searchSeq.current !== seq) return
+          setResults(cities)
+        } catch (error) {
+          if (searchSeq.current !== seq) return
+          setResults(null)
+          setSearchError(errorMessage(error))
+        } finally {
+          if (searchSeq.current === seq) setSearching(false)
+        }
+      }
+
+      function pickCity(city) {
+        const seq = ++searchSeq.current
+        setSearching(false)
+        setSearchError(null)
+        void rt.store.chooseCity(city).then((next) => {
+          if (searchSeq.current !== seq) return
+          if (next) {
+            setResults(null)
+            setQuery('')
+          }
+        })
+      }
+
+      function locate() {
+        searchSeq.current += 1
+        setSearching(false)
+        setSearchError(null)
+        setResults(null)
+        setQuery('')
+        void rt.store.useAutoLocation()
+      }
+
+      let headline
+      if (!state) headline = snapshot.loading ? t('loading') : t('loadFailed')
+      else if (!state.location) headline = t('noLocationShort')
+      else {
+        const parts = [locationLabel(state.location, t)]
+        if (state.weather) {
+          const temperature = typeof state.weather.temperature === 'number'
+            ? ' ' + Math.round(state.weather.temperature) + '°C'
+            : ''
+          parts.push((state.weather.label || t('noWeatherData')) + temperature)
+        } else {
+          parts.push(t('noWeatherData'))
+        }
+        headline = parts.join(' · ')
+      }
+
+      const notes = []
+      if (state && state.notice) notes.push(t(NOTICE_KEYS.get(state.notice) || state.notice))
+      else if (state && state.dataStatus === 'stale') notes.push(t('stale'))
+      if (state && state.weather && Number.isFinite(state.weather.fetchedAt)) {
+        notes.push(t('updatedAt', { time: formatClock(state.weather.fetchedAt) }))
+      } else if (state) notes.push(t('notUpdated'))
+
+      const busyText = busyLabel(snapshot.busy, t)
+
+      return h('section', { className: 'wc-settings', 'aria-labelledby': 'wc-settings-title' }, [
+        h('div', { className: 'wc-head' }, [
+          h('h2', { id: 'wc-settings-title', className: 'wc-title' }, t('nav')),
+          h('span', { className: 'wc-scene-badge' }, sceneName(selectedScene, t)),
+        ]),
+        snapshot.error ? h('div', { className: 'wc-alert', role: 'alert' }, [
+          h('span', { className: 'wc-alert-text' }, snapshot.error),
+          !state ? h('button', {
+            type: 'button',
+            className: 'wc-btn wc-btn-small',
+            disabled: snapshot.loading || busy,
+            onClick: () => { void rt.store.retry() },
+          }, t('retry')) : null,
+        ]) : null,
+        snapshot.treeError ? h('p', { className: 'wc-note wc-error-note' }, t('treeUnavailable')) : null,
+        h('div', { className: 'wc-card wc-status-card' }, [
+          h('div', { className: 'wc-status-text' }, [
+            h('div', { className: 'wc-headline', 'aria-live': 'polite' }, headline),
+            notes.length ? h('p', { className: 'wc-note' }, notes.join(' · ')) : null,
+            busyText ? h('p', { className: 'wc-note wc-busy-text' }, busyText) : null,
+          ]),
+          h('button', {
+            type: 'button',
+            className: 'wc-btn wc-btn-small',
+            disabled: !state || busy,
+            onClick: () => { void rt.store.refresh() },
+          }, snapshot.busy === 'refresh' ? t('refreshing') : t('refresh')),
+        ]),
+        h('div', { className: 'wc-card' }, [
+          h('div', { className: 'wc-row' }, [
+            h('div', { className: 'wc-row-text' }, [
+              h('span', { id: 'wc-follow-label', className: 'wc-label' }, t('follow')),
+              h('p', { className: 'wc-note' }, t('followNote')),
+            ]),
+            h(Toggle, {
+              checked: preferences.follow,
+              labelId: 'wc-follow-label',
+              disabled: controlsDisabled,
+              onChange: (next) => { void rt.store.setPreferences({ follow: next }) },
+            }),
+          ]),
+          h('div', { className: 'wc-divider' }),
+          h('div', { className: 'wc-between' }, [
+            h('span', { className: 'wc-label' }, t('scene')),
+            state && preferences.follow ? h('span', { className: 'wc-note' }, t('sceneAuto')) : null,
+          ]),
+          h(SceneButtons, {
+            t,
+            value: selectedScene,
+            disabled: controlsDisabled || preferences.follow,
+            onChange: (scene) => { void rt.store.setPreferences({ scene }) },
+          }),
+        ]),
+        h('div', { className: 'wc-card' }, [
+          h('div', { className: 'wc-row' }, [
+            h('div', { className: 'wc-row-text' }, [
+              h('span', { id: 'wc-show-tree-label', className: 'wc-label' }, t('showTree')),
+              h('p', { className: 'wc-note' }, t('showTreeNote')),
+            ]),
+            h(Toggle, {
+              checked: preferences.showTree !== false,
+              labelId: 'wc-show-tree-label',
+              disabled: controlsDisabled,
+              onChange: (next) => { void rt.store.setPreferences({ showTree: next }) },
+            }),
+          ]),
+        ]),
+        h('div', { className: 'wc-card' }, [
+          h('h3', { className: 'wc-label wc-card-title' }, t('city')),
+          h('p', { className: 'wc-location-line' }, state && state.location ? locationLabel(state.location, t) : t('noLocation')),
+          h('form', { className: 'wc-search', role: 'search', onSubmit }, [
+            h('input', {
+              type: 'search',
+              className: 'wc-input',
+              value: query,
+              placeholder: t('searchPlaceholder'),
+              'aria-label': t('searchPlaceholder'),
+              autoComplete: 'off',
+              spellCheck: false,
+              enterKeyHint: 'search',
+              disabled: !state || busy,
+              onChange: (event) => { setQuery(event.target.value); setSearchError(null) },
+            }),
+            h('button', {
+              type: 'submit',
+              className: 'wc-btn wc-btn-primary',
+              disabled: !state || busy || searching || !query.trim(),
+            }, searching ? t('searching') : t('search')),
+            h('button', {
+              type: 'button',
+              className: 'wc-btn',
+              disabled: !state || busy || searching,
+              onClick: locate,
+            }, snapshot.busy === 'auto' ? t('locating') : t('autoLocate')),
+          ]),
+          searchError ? h('p', { className: 'wc-inline-error', role: 'alert' }, searchError) : null,
+          results !== null ? (results.length === 0
+            ? h('p', { className: 'wc-note wc-results-note' }, t('noResults'))
+            : h('div', { className: 'wc-results', role: 'group', 'aria-label': t('chooseCity') },
+              results.map((city, index) => h('button', {
+                key: storeSignature(city, index),
+                type: 'button',
+                className: 'wc-result',
+                disabled: busy || searching,
+                onClick: () => pickCity(city),
+              }, cityLine(city))))) : null,
+          h('p', { className: 'wc-note wc-card-footnote' }, t('autoLocateNote')),
+        ]),
+      ])
+    }
+
+    function createEnvironment(host) {
+      const realDocument = document
+      const elements = new Map()
+
+      function remember(name, element) {
+        elements.set(name, element)
+        return element
+      }
+
+      function canvasFor(name, className) {
+        const node = realDocument.createElement('canvas')
+        node.className = className
+        node.setAttribute('aria-hidden', 'true')
+        return remember(name, node)
+      }
+
+      const rainWash = canvasFor('rain-wash', 'wc-canvas wc-rain-wash')
+      const stage = realDocument.createElement('div')
+      stage.className = 'wc-stage'
+      remember('stage', stage)
+      const air = canvasFor('air', 'wc-canvas wc-stage-canvas')
+      const lightAir = canvasFor('canopy-light-air', 'wc-canvas wc-stage-canvas')
+      const tree = canvasFor('tree', 'wc-canvas wc-stage-canvas')
+      stage.appendChild(air)
+      stage.appendChild(lightAir)
+      stage.appendChild(tree)
+      const foregroundLayer = canvasFor('foreground-layer', 'wc-canvas wc-foreground-layer')
+      const lightLeaves = canvasFor('canopy-light-leaves', 'wc-canvas wc-canopy-light-leaves')
+      const weatherLayer = canvasFor('weather-layer', 'wc-canvas wc-weather-layer')
+      host.appendChild(rainWash)
+      host.appendChild(stage)
+      host.appendChild(foregroundLayer)
+      host.appendChild(lightLeaves)
+      host.appendChild(weatherLayer)
+
+      // The preview's controls are not shown in the plugin, but the canvas
+      // program still reads and writes their values while it paints. Real
+      // detached elements give it the same behaviour without adding any UI.
+      function control(name, tag, read, write) {
+        const node = realDocument.createElement(tag)
+        if (read) read(node)
+        remember(name, node)
+        if (write) write(node)
+        return node
+      }
+      control('light', 'input', (node) => { node.type = 'checkbox'; node.checked = true })
+      control('foreground', 'input', (node) => { node.type = 'checkbox'; node.checked = true })
+      control('repeat', 'input', (node) => { node.type = 'checkbox'; node.checked = false })
+      control('detail', 'input', (node) => { node.type = 'checkbox'; node.checked = true })
+      control('guide', 'input', (node) => { node.type = 'checkbox'; node.checked = false })
+      control('pause', 'button')
+      control('replay', 'button')
+      control('theme', 'button')
+      control('seek', 'input', (node) => { node.type = 'range' })
+      control('seek-value', 'output')
+      control('status', 'span')
+      control('light-option', 'div')
+      control('size', 'input', (node) => { node.type = 'range'; node.value = '2' })
+      control('size-value', 'output')
+
+      const fakeDocument = {
+        documentElement: realDocument.documentElement,
+        get hidden() { return realDocument.hidden },
+        getElementById(id) { return elements.get(id) || null },
+        querySelector() { return null },
+        querySelectorAll() { return [] },
+        createElement(tag) { return realDocument.createElement(tag) },
+      }
+
+      return {
+        window,
+        document: fakeDocument,
+        matchMedia: window.matchMedia.bind(window),
+        Image: window.Image,
+        requestAnimationFrame: (callback) => window.requestAnimationFrame(callback),
+        cancelAnimationFrame: (id) => window.cancelAnimationFrame(id),
+        assetBase: ASSET_BASE,
+        cleanup() {
+          try { host.replaceChildren() } catch (error) { /* the view may already be gone */ }
+          try { delete realDocument.documentElement.dataset.weather } catch (error) { /* noop */ }
+          try { realDocument.documentElement.style.removeProperty('--stage-h') } catch (error) { /* noop */ }
+          elements.clear()
+        },
+      }
+    }
+
+    function ContextMenu({ rt, snapshot, t, menu, close }) {
+      const ref = useRef(null)
+      const [position, setPosition] = useState({ left: menu.x, top: menu.y })
+      const state = snapshot.state
+      const busy = Boolean(snapshot.busy)
+      const controlsDisabled = !state || busy
+      const preferences = state ? state.preferences : { follow: true, scene: 'clear', showTree: true }
+      const selectedScene = state ? (preferences.follow ? state.resolvedScene : preferences.scene) : 'clear'
+
+      useLayoutEffect(() => {
+        const node = ref.current
+        if (!node) return
+        const width = node.offsetWidth || 248
+        const height = node.offsetHeight || 320
+        setPosition({
+          left: Math.max(8, Math.min(menu.x, window.innerWidth - width - 8)),
+          top: Math.max(8, Math.min(menu.y, window.innerHeight - height - 8)),
+        })
+        node.focus({ preventScroll: true })
+      }, [menu])
+
+      useEffect(() => {
+        function onPointerDown(event) {
+          if (ref.current && !ref.current.contains(event.target)) close()
+        }
+        function onKeyDown(event) {
+          if (event.key === 'Escape') { event.preventDefault(); close() }
+        }
+        function onBlur() { close() }
+        function onResize() { close() }
+        function onScroll(event) {
+          if (ref.current && event.target instanceof Node && ref.current.contains(event.target)) return
+          close()
+        }
+        window.addEventListener('pointerdown', onPointerDown, true)
+        window.addEventListener('keydown', onKeyDown, true)
+        window.addEventListener('blur', onBlur)
+        window.addEventListener('resize', onResize)
+        window.addEventListener('scroll', onScroll, true)
+        return () => {
+          window.removeEventListener('pointerdown', onPointerDown, true)
+          window.removeEventListener('keydown', onKeyDown, true)
+          window.removeEventListener('blur', onBlur)
+          window.removeEventListener('resize', onResize)
+          window.removeEventListener('scroll', onScroll, true)
+        }
+      }, [close])
+
+      function changeScene(scene) {
+        void rt.store.setPreferences({ scene }).then((next) => { if (next) close() })
+      }
+
+      return h('div', {
+        ref,
+        className: 'wc-menu',
+        role: 'dialog',
+        'aria-label': t('nav'),
+        tabIndex: -1,
+        style: { left: position.left + 'px', top: position.top + 'px' },
+      }, [
+        h('div', { className: 'wc-menu-head' }, [
+          h('span', { className: 'wc-menu-title' }, t('nav')),
+          h('button', { type: 'button', className: 'wc-menu-x', 'aria-label': t('close'), onClick: close }, '×'),
+        ]),
+        h('div', { className: 'wc-menu-row' }, [
+          h('div', { className: 'wc-row-text' }, [
+            h('span', { id: 'wc-menu-follow-label', className: 'wc-label' }, t('follow')),
+            h('p', { className: 'wc-note' }, t('followNote')),
+          ]),
+          h(Toggle, {
+            checked: preferences.follow,
+            labelId: 'wc-menu-follow-label',
+            disabled: controlsDisabled,
+            onChange: (next) => { void rt.store.setPreferences({ follow: next }) },
+          }),
+        ]),
+        h('div', { className: 'wc-divider' }),
+        h('div', { className: 'wc-between' }, [
+          h('span', { className: 'wc-label' }, t('scene')),
+          state && preferences.follow ? h('span', { className: 'wc-note' }, t('sceneAuto')) : null,
+        ]),
+        h(SceneButtons, {
+          t,
+          value: selectedScene,
+          disabled: controlsDisabled || preferences.follow,
+          onChange: changeScene,
+        }),
+        h('div', { className: 'wc-divider' }),
+        h('div', { className: 'wc-menu-row' }, [
+          h('div', { className: 'wc-row-text' }, [
+            h('span', { id: 'wc-menu-show-tree-label', className: 'wc-label' }, t('showTree')),
+            h('p', { className: 'wc-note' }, t('showTreeNote')),
+          ]),
+          h(Toggle, {
+            checked: preferences.showTree !== false,
+            labelId: 'wc-menu-show-tree-label',
+            disabled: controlsDisabled,
+            onChange: (next) => { void rt.store.setPreferences({ showTree: next }) },
+          }),
+        ]),
+        snapshot.error ? h('p', { className: 'wc-menu-error', role: 'alert' }, snapshot.error) : null,
+      ])
+    }
+
+    function CanopyView({ rt, snapshot }) {
+      const hostRef = useRef(null)
+      const [menu, setMenu] = useState(null)
+      const t = rt.t
+      const closeMenu = React.useCallback(() => setMenu(null), [])
+
+      useEffect(() => {
+        const host = hostRef.current
+        if (!host) return undefined
+        rt.visible = true
+        rt.scheduleRefresh()
+        const env = createEnvironment(host)
+        const engine = createCanopyEngine(env)
+        let cancelled = false
+        rt.engine = engine
+        rt.ready = false
+        rt.scene = null
+
+        engine.ready.then(() => {
+          if (cancelled) return
+          rt.ready = true
+          rt.refreshTheme()
+          rt.applyScene()
+          engine.resize()
+        }).catch((error) => {
+          if (cancelled) return
+          console.error('[weather-canopy] canopy failed', error)
+          rt.store.setTreeError(errorMessage(error))
+          rt.ready = false
+        })
+
+        const onResize = () => { rt.engine && rt.engine.resize() }
+        const onPointerMove = (event) => {
+          if (event.pointerType === 'touch') return
+          if (event.buttons !== 0) {
+            if (rt.engine) rt.engine.pointerLeave()
+            return
+          }
+          if (rt.engine) rt.engine.pointerMove(event.clientX, event.clientY, event.timeStamp)
+        }
+        const onLeave = () => { if (rt.engine) rt.engine.pointerLeave() }
+        const onPointerOut = (event) => { if (!event.relatedTarget) onLeave() }
+        const onContextMenu = (event) => {
+          if (event.button !== 2) return
+          const target = event.target
+          if (target && target.closest && target.closest('button, a, input, textarea, select, label, [role="button"], [role="link"], [role="menuitem"], [contenteditable="true"], .wc-menu')) return
+          if (!rt.engine || !rt.ready) return
+          if (!rt.engine.hitTest(event.clientX, event.clientY)) return
+          event.preventDefault()
+          event.stopPropagation()
+          event.stopImmediatePropagation()
+          setMenu({ x: event.clientX, y: event.clientY })
+        }
+
+        window.addEventListener('resize', onResize)
+        window.addEventListener('pointermove', onPointerMove, { passive: true })
+        window.addEventListener('blur', onLeave)
+        window.addEventListener('contextmenu', onContextMenu, true)
+        document.addEventListener('pointerout', onPointerOut, true)
+        let observer = null
+        if (typeof ResizeObserver !== 'undefined') {
+          observer = new ResizeObserver(onResize)
+          observer.observe(document.documentElement)
+        }
+
+        return () => {
+          cancelled = true
+          window.removeEventListener('resize', onResize)
+          window.removeEventListener('pointermove', onPointerMove)
+          window.removeEventListener('blur', onLeave)
+          window.removeEventListener('contextmenu', onContextMenu, true)
+          document.removeEventListener('pointerout', onPointerOut, true)
+          if (observer) observer.disconnect()
+          if (rt.engine === engine) {
+            rt.engine = null
+            rt.ready = false
+            rt.scene = null
+          }
+          engine.destroy()
+          rt.visible = false
+          rt.scheduleRefresh()
+        }
+      }, [])
+
+      const engine = rt.engine
+      if (!snapshot || !snapshot.state) {
+        // The engine can still be getting its first state; menus are not
+        // offered until there is a real preference object to edit.
+      }
+
+      return h('div', { ref: hostRef, className: 'wc-layer' },
+        menu ? h(ContextMenu, { rt, snapshot, t, menu, close: closeMenu }) : null)
+    }
+
+    function CanopyLayer({ usePanelInfo, rt }) {
+      const snapshot = useSnapshot(rt)
+      const panelId = usePanelInfo((info) => info.activePanelId)
+      const showTree = snapshot.state ? snapshot.state.preferences.showTree !== false : true
+      if (panelId != null || !showTree) return null
+      return h(CanopyView, { rt, snapshot })
+    }
+
+    let styleOwner = 0
+
+    function ensureStyle(owner) {
+      let node = document.getElementById(STYLE_ID)
+      if (!node) {
+        node = document.createElement('style')
+        node.id = STYLE_ID
+        document.head.appendChild(node)
+      }
+      node.dataset.owner = owner
+      node.textContent = CSS
+      return node
+    }
+
+    function apply(ctx) {
+      const t = ctx.locale.bind(NS)
+      requestTimeoutMessage = t('requestTimeout')
+      const store = createStore()
+      const rt = {
+        t,
+        store,
+        engine: null,
+        ready: false,
+        visible: false,
+        scene: null,
+        appliedScene: null,
+        themeDisposer: null,
+        scheduleRefresh() {},
+        refreshTheme() {},
+        applyScene() {},
+      }
+      let disposed = false
+      let timer = 0
+
+      function applyBodyScheme(night) {
+        const scheme = ctx.theme.getTheme().active.colorScheme
+        const dark = night || scheme === 'dark'
+        document.body.toggleAttribute('data-ds-dark-theme', dark)
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+        return { scheme, dark }
+      }
+
+      function refreshTheme() {
+        if (disposed) return
+        const snap = store.getSnapshot()
+        if (!snap.state && snap.loading) return
+        const scene = snap.state && SCENES.includes(snap.state.resolvedScene) ? snap.state.resolvedScene : 'clear'
+        if (scene !== rt.appliedScene) {
+          // overrideTokens() publishes synchronously; mark the scene before
+          // that call so the theme/change listener does not enter this branch
+          // again before the new disposer has been stored.
+          rt.appliedScene = scene
+          if (rt.themeDisposer) {
+            try { rt.themeDisposer() } catch (error) { console.error('[weather-canopy] theme cleanup failed', error) }
+            rt.themeDisposer = null
+          }
+          try {
+            rt.themeDisposer = ctx.theme.overrideTokens(THEME_SOURCE, buildThemeOverrides(scene))
+          } catch (error) {
+            console.error('[weather-canopy] theme overlay failed', error)
+            rt.themeDisposer = null
+          }
+        }
+        const scheme = ctx.theme.getTheme().active.colorScheme
+        const dark = scene === 'night' || scheme === 'dark'
+        document.body.toggleAttribute('data-ds-dark-theme', dark)
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+        if (rt.engine) rt.engine.setDark(dark)
+      }
+
+      function applyScene() {
+        if (disposed) return
+        const snap = store.getSnapshot()
+        if (!snap.state && snap.loading) return
+        if (!rt.engine || !rt.ready) return
+        const scene = snap.state && SCENES.includes(snap.state.resolvedScene) ? snap.state.resolvedScene : 'clear'
+        if (rt.scene === scene) return
+        rt.scene = scene
+        rt.engine.start(scene).catch((error) => {
+          console.error('[weather-canopy] scene change failed', error)
+        })
+      }
+
+      function scheduleRefresh() {
+        if (disposed) return
+        clearTimeout(timer)
+        timer = 0
+        if (!rt.visible) return
+        const snap = store.getSnapshot()
+        if (snap.loading || snap.busy) return
+        let delay = 60_000
+        if (snap.state) {
+          const next = Number(snap.state.nextRefreshAt)
+          delay = Number.isFinite(next) ? next - Date.now() : 15 * 60_000
+        }
+        delay = Math.max(5_000, Math.min(delay, 15 * 60_000))
+        timer = setTimeout(() => {
+          timer = 0
+          if (disposed || !rt.visible) return
+          Promise.resolve(store.reload()).finally(scheduleRefresh)
+        }, delay)
+      }
+
+      rt.refreshTheme = refreshTheme
+      rt.applyScene = applyScene
+      rt.scheduleRefresh = scheduleRefresh
+
+      ctx.effect(() => ctx.locale.register(NS, STRINGS), 'weather-canopy: dictionaries')
+
+      ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+        name: 'shell.overlay',
+        id: PLUGIN_ID,
+        order: 2000,
+      }, (props) => h(CanopyLayer, Object.assign({}, props, { rt }))))
+
+      ctx.slots.inject('settings.section', () => ctx.slots.register({
+        name: 'settings.section',
+        id: PLUGIN_ID + '-settings',
+        order: 100,
+        label: () => t('nav'),
+      }, () => h(SettingsSection, { rt })))
+
+      // ThemePresenter (layout) and this listener both observe theme/change.
+      // Re-assert our overlays in a microtask, after every synchronous host
+      // listener has finished, so a forced night palette cannot be undone by
+      // a later host write. overrideTokens() emits this event too, so never
+      // call refreshTheme() synchronously here (it would re-enter).
+      const offTheme = ctx.on('theme/change', () => {
+        if (disposed) return
+        queueMicrotask(() => { if (!disposed) refreshTheme() })
+      })
+      const offLocale = ctx.on('locale/change', () => { if (!disposed) store.poke() })
+      const unsubscribe = store.subscribe(() => {
+        if (disposed) return
+        refreshTheme()
+        applyScene()
+        scheduleRefresh()
+      })
+
+      ctx.effect(() => {
+        const owner = String(++styleOwner)
+        const styleNode = ensureStyle(owner)
+        void store.load()
+        return () => {
+          disposed = true
+          clearTimeout(timer)
+          timer = 0
+          unsubscribe()
+          try { offTheme && offTheme() } catch (error) { /* context is going away */ }
+          try { offLocale && offLocale() } catch (error) { /* context is going away */ }
+          store.dispose()
+          if (rt.themeDisposer) {
+            try { rt.themeDisposer() } catch (error) { /* best effort */ }
+            rt.themeDisposer = null
+          }
+          try {
+            const scheme = ctx.theme.getTheme().active.colorScheme
+            document.body.toggleAttribute('data-ds-dark-theme', scheme === 'dark')
+            document.documentElement.style.colorScheme = scheme
+          } catch (error) { /* the page is unloading */ }
+          if (styleNode && styleNode.dataset.owner === owner) styleNode.remove()
+        }
+      }, 'weather-canopy: runtime')
+
+      // Keep the palette honest if the host is still settling its own theme
+      // before our first state arrives.
+      ctx.effect(() => {
+        const sync = () => {
+          if (disposed) return
+          const snap = store.getSnapshot()
+          if (!snap.state && snap.loading) return
+          refreshTheme()
+        }
+        // The theme hook above already runs on change; this effect only calls
+        // once so the clear palette is present if state never arrives.
+        const startup = setTimeout(sync, 1500)
+        return () => clearTimeout(startup)
+      }, 'weather-canopy: startup palette')
+    }
+
+    return {
+      inject: ['slots', 'locale', 'theme'],
+      apply,
+    }
+  },
+})

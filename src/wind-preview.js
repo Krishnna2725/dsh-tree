@@ -8,9 +8,9 @@ const canopy = gl ? null : tree.getContext('2d'), sky = air.getContext('2d');
 const lighting = createCanopyLight($('canopy-light-air'), $('canopy-light-leaves'), tree, $('foreground-layer'));
 const rainWash = createRainWash($('rain-wash'));
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-const modes = {calm: '静止', wind: '阵风', rain: '下雨', rainLegacy: '旧版雨', snow: '下雪', snowLegacy: '旧版雪', dusk: '晚霞', night: '月夜'};
-const duration = {wind: 4.5, rain: rainSeekWindow, rainLegacy: rainTestDuration, snow: snowSeekWindow, snowLegacy: snowTestDuration, dusk: 180, night: 180};
-const endlessModes = new Set(['rain', 'snow', 'dusk', 'night']);
+const modes = {clear: '晴朗', calm: '静止', wind: '阵风', rain: '下雨', rainLegacy: '旧版雨', snow: '下雪', snowLegacy: '旧版雪', dusk: '晚霞', night: '月夜'};
+const duration = {clear: 180, wind: 4.5, rain: rainSeekWindow, rainLegacy: rainTestDuration, snow: snowSeekWindow, snowLegacy: snowTestDuration, dusk: 180, night: 180};
+const endlessModes = new Set(['clear', 'rain', 'snow', 'dusk', 'night']);
 const rows = [
   {name:'back', gain:.49, lag:.20, speed:.88},
   {name:'middle', gain:.74, lag:.12, speed:1.15},
@@ -166,8 +166,37 @@ function makeWind(){
   return {kind:'wind',wind,pulses:[]};
 }
 
+// The five weather scenes keep living between their weather's own slow swells.
+// Build one looping wind field from the existing gust solver so the same spring
+// physics, leaf shapes and anchor logic stay in charge of every bundle of air.
+function makeAmbientWind(){
+  const parts=[makeWind().wind,makeWind().wind,makeWind().wind];
+  let seconds=0;
+  const offsets=parts.map(part=>{const at=seconds;seconds+=part.duration;return at;});
+  const frames=Math.ceil(seconds/windStep)+2;
+  const samples=parts[0].samples.map((channel,row)=>channel.map((_,column)=>{
+    const data=new Float32Array(frames);
+    parts.forEach((part,i)=>{
+      const at=Math.round(offsets[i]/windStep);
+      const source=part.samples[row][column];
+      data.set(source.subarray(0,Math.min(source.length,frames-at)),at);
+    });
+    return data;
+  }));
+  const looseLeaves=[];
+  parts.forEach((part,i)=>{
+    for(const leaf of part.looseLeaves){
+      looseLeaves.push({...leaf,release:leaf.release+offsets[i]});
+    }
+  });
+  looseLeaves.sort((a,b)=>a.release-b.release);
+  return {...parts[0],samples,looseLeaves,flights:new Map(),loopLength:seconds,duration:seconds,
+    dropStart:null,dropCount:0,restoreAt:0,leavesReady:0};
+}
+
 function windResponse(t,index,x){
   if(!plan?.wind || t<=0)return 0;
+  if(plan.wind.loopLength)t=t%plan.wind.loopLength;
   const track=plan.wind.samples[index];
   const v=clamp(x*4,0,3.999999), column=Math.floor(v);
   const frame=clamp(t/windStep,0,track[0].length-1.000001), row=Math.floor(frame);
@@ -177,35 +206,36 @@ function windResponse(t,index,x){
 }
 
 function leafPressure(t,index){
-  if(plan?.wind){
-    const strength=windResponse(t-.055,index,.57);
-    return clamp(Math.max(0,strength)*.91,0,1.3);
-  }
   const {lag,speed}=rows[index];
-  const base=Math.abs(weatherPressure((t-lag*1.5)*speed));
+  let base=Math.abs(weatherPressure((t-lag*1.5)*speed));
   // In heavier rain, raindrops striking foliage add subtle organic wet leaf-shiver.
   if(plan?.continuousRain){
     const fall=continuousRainfallAt(t,plan.seed);
     const impact=smooth((fall-.28)/.55)*(.022+.032*fall)*(.55+.45*Math.sin(t*3.1+index*2.1));
-    return clamp(base+impact,0,1.3);
+    base+=impact;
   }
+  if(plan?.wind)base+=Math.max(0,windResponse(t-.055,index,.57))*.91*windGainForMode();
   return clamp(base,0,1.3);
+}
+
+function windGainForMode(){
+  return mode==='rain'?.8:mode==='snow'?.52:mode==='dusk'?.7:mode==='night'?.42:mode==='clear'?.82:1;
 }
 
 let plan=null;
 function makePlan(kind){
   if(kind==='wind')return makeWind();
   if(kind==='rain'){
-    return {continuousRain:true,seed:random()*24,pulses:[],drift:random()*Math.PI*2};
+    return {continuousRain:true,wind:makeAmbientWind(),seed:random()*24,pulses:[],drift:random()*Math.PI*2};
   }
   if(kind==='snow'){
-    return {continuousSnow:true,seed:random()*24,pulses:[],drift:random()*Math.PI*2};
+    return {continuousSnow:true,wind:makeAmbientWind(),seed:random()*24,pulses:[],drift:random()*Math.PI*2};
   }
   if(kind==='dusk'){
-    return {continuousDusk:true,seed:random()*24,pulses:[],drift:random()*Math.PI*2};
+    return {continuousDusk:true,wind:makeAmbientWind(),seed:random()*24,pulses:[],drift:random()*Math.PI*2};
   }
   if(kind==='night'){
-    return {continuousNight:true,seed:random()*24,pulses:[],drift:random()*Math.PI*2};
+    return {continuousNight:true,wind:makeAmbientWind(),seed:random()*24,pulses:[],drift:random()*Math.PI*2};
   }
   const pulses=[];
   if(kind==='rainLegacy'){
@@ -214,7 +244,7 @@ function makePlan(kind){
     pulses.push({t0:.35+random()*.8,rise:1.2+random()*.9,fall:1.3+random()*.9,over:.03+random()*.05,amp:.085+random()*.06});
     if(random()<.4)pulses.push({t0:4.2+random()*2.4,rise:1.1+random()*.8,fall:1.2+random()*.8,over:.02,amp:.06+random()*.05});
   }
-  return {pulses,drift:random()*Math.PI*2};
+  return {pulses,drift:random()*Math.PI*2,...(kind==='clear'?{wind:makeAmbientWind()}:{})};
 }
 function pulseAt(t,q){
   const d=t-q.t0;
@@ -271,9 +301,10 @@ function weatherPressure(t){
   return value+Math.min(1,Math.abs(value)*4)*wobble;
 }
 function bendAt(t,index){
-  if(plan?.wind)return windResponse(t,index,.52)*rows[index].gain*intensity*(reduce.matches?.29:1)*.17;
   const {lag,speed,gain}=rows[index];
-  return weatherPressure((t-lag)*speed)*gain*intensity*(reduce.matches?.29:1)*.17;
+  let value=weatherPressure((t-lag)*speed);
+  if(plan?.wind)value+=windResponse(t,index,.52)*windGainForMode();
+  return value*gain*intensity*(reduce.matches?.29:1)*.17;
 }
 function stretch(u,bend){return 1+(.50+.72*Math.pow(1-u,1.55))*bend;}
 
@@ -1346,8 +1377,8 @@ const foregroundLayer = (() => {
     return flight;
   }
 
-  function drawFlight(wind,n,release,scale,profile){
-    const age=elapsed-release;
+  function drawFlight(wind,n,release,scale,profile,now=elapsed){
+    const age=now-release;
     if(age<0 || age>=flightTime)return;
     const key=profile??n;
     if(!wind.flights.has(key))wind.flights.set(key,makeFlight(wind,n,release,profile));
@@ -1520,9 +1551,10 @@ const foregroundLayer = (() => {
     }
     if(!wind||!showForeground)return;
     for(const {n,release} of airborne)drawFlight(wind,n,release,scale);
+    const leafTime=wind.loopLength?elapsed%wind.loopLength:elapsed;
     for(const leaf of wind.looseLeaves){
-      if(leaf.release>elapsed)break;
-      drawFlight(wind,canopySites[leaf.source],leaf.release,scale,leaf);
+      if(leaf.release>leafTime)break;
+      drawFlight(wind,canopySites[leaf.source],leaf.release,scale,leaf,leafTime);
     }
   }
   function weatherPosition({px,py,layer},time,includeBrush){

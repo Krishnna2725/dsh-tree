@@ -1,5 +1,6 @@
 /dist/
 /node_modules/
+/docs/references/archive-2026-12-04/
 /.env
 /.env.*
 .DS_Store

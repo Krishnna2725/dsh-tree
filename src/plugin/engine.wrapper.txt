@@ -1,0 +1,101 @@
+function createCanopyEngine(env) {
+  const window = env.window;
+  const document = env.document;
+  const matchMedia = env.matchMedia;
+  const Image = env.Image;
+  const requestAnimationFrame = env.requestAnimationFrame;
+  const cancelAnimationFrame = env.cancelAnimationFrame;
+  const __assetBase = env.assetBase || '';
+  let disposed = false;
+
+  function handleVisibilityChange() {
+    if (disposed) return;
+    if (document.hidden) {
+      if (request) {
+        cancelAnimationFrame(request);
+        request = 0;
+      }
+      lastTime = 0;
+      brushLast = 0;
+      brushAccumulator = 0;
+      brush.clear();
+      rainWash.clearWakes();
+      foregroundLayer.clearBrushLeaves();
+    } else if (playing) {
+      wake();
+    } else if (loaded) {
+      paint();
+    }
+  }
+
+  window.document.addEventListener('visibilitychange', handleVisibilityChange);
+  let resolveReady, rejectReady;
+  const ready = new Promise((resolve, reject) => {
+    resolveReady = resolve;
+    rejectReady = reject;
+  });
+  env.onReady = () => resolveReady();
+  env.onError = (error) => rejectReady(error);
+/*__ENGINE_BODY__*/
+  function canopyHitTest(clientX, clientY) {
+    if (!loaded || !scene || !activeArtwork) return false;
+    const u = (clientX - scene.x) / scene.w;
+    const v = clientY / scene.h;
+    if (u < 0 || u > 1 || v < 0 || v > 1) return false;
+    if (foregroundLayer.foregroundHit(u, v)) return true;
+    return Boolean(activeArtwork.hit && activeArtwork.hit(u, v));
+  }
+
+  return {
+    ready,
+    start: async (kind) => {
+      if (disposed) return;
+      await ready;
+      if (disposed) return;
+      await start(kind);
+    },
+    setDark(value) {
+      if (disposed) return;
+      setTheme(Boolean(value));
+      if (loaded) paint();
+    },
+    setSize(next) {
+      if (disposed) return;
+      if (!Number.isFinite(next)) return;
+      sizeScale = clamp(next, 1.3, 3);
+      resize();
+    },
+    resize() {
+      if (disposed) return;
+      if (loaded) resize();
+    },
+    pointerMove(x, y, timeStamp) {
+      if (disposed) return false;
+      if (!loaded || !scene || !activeArtwork || reduce.matches || document.hidden) return false;
+      let awake = brush.move(x, y, timeStamp, scene, activeArtwork.hit, foregroundLayer.foregroundHit, mode === 'snow');
+      if ((mode === 'rain' || mode === 'snow' || mode === 'dusk' || mode === 'night') &&
+          rainWash.pointerMove(x, y, timeStamp, scene)) awake = true;
+      if (awake) wake();
+      return awake;
+    },
+    pointerLeave() {
+      if (disposed) return;
+      brush.forgetPointer();
+      rainWash.clearWakes();
+    },
+    hitTest: (clientX, clientY) => !disposed && canopyHitTest(clientX, clientY),
+    destroy() {
+      if (disposed) return;
+      disposed = true;
+      selection += 1;
+      window.document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (request) {
+        cancelAnimationFrame(request);
+        request = 0;
+      }
+      clearTimeout(timer);
+      timer = 0;
+      env.cleanup();
+    },
+  };
+}
