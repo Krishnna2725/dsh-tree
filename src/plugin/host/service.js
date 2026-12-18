@@ -5,7 +5,7 @@
  * good weather) and the refresh policy:
  *
  *   - Preferences / selection / weather cache are persisted atomically under
- *     `<homeDir>/dsh-weather-canopy/` (see store.js).
+ *     `<homeDir>/dsh-tree/` (see store.js).
  *   - Automatic IP location is resolved at most once and then cached until
  *     the user explicitly goes back to automatic location or clears it. A
  *     failed lookup is retried with 1 → 5 → 15 → 30 min backoff.
@@ -368,7 +368,7 @@ export function createWeatherService({ homeDir, fetchImpl = globalThis.fetch, no
     state.autoLocationFailures = Math.min(state.autoLocationFailures + 1, 1000)
     const delay = retryDelayMs(state.autoLocationFailures)
     state.autoLocationNextAttemptAt = nowMs + delay
-    logWarn(`[dsh-weather-canopy] automatic IP location failed: ${errorMessage(failure)}`)
+    logWarn(`[dsh-tree] automatic IP location failed: ${errorMessage(failure)}`)
     await persistState()
     return false
   }
@@ -389,7 +389,7 @@ export function createWeatherService({ homeDir, fetchImpl = globalThis.fetch, no
     const entry = { generation, promise: null }
     entry.promise = runAutoLocationAttempt()
       .catch((error) => {
-        logWarn(`[dsh-weather-canopy] automatic IP location crashed: ${errorMessage(error)}`)
+        logWarn(`[dsh-tree] automatic IP location crashed: ${errorMessage(error)}`)
         return false
       })
       .finally(() => {
@@ -435,7 +435,7 @@ export function createWeatherService({ homeDir, fetchImpl = globalThis.fetch, no
       // Remember which location the failed attempt belonged to. Without this a
       // first-ever failure would persist a cache with no location key at all.
       cache.locationKey = key
-      logWarn(`[dsh-weather-canopy] weather refresh failed (${cache.failures}): ${cache.lastError}`)
+      logWarn(`[dsh-tree] weather refresh failed (${cache.failures}): ${cache.lastError}`)
       await persistWeather()
       return false
     }
@@ -483,7 +483,7 @@ export function createWeatherService({ homeDir, fetchImpl = globalThis.fetch, no
     const entry = { generation, locationKey: key, promise: null }
     entry.promise = runWeatherRefresh(location, generation)
       .catch((error) => {
-        logWarn(`[dsh-weather-canopy] weather refresh crashed: ${errorMessage(error)}`)
+        logWarn(`[dsh-tree] weather refresh crashed: ${errorMessage(error)}`)
         return false
       })
       .finally(() => {
@@ -611,7 +611,7 @@ export function createWeatherService({ homeDir, fetchImpl = globalThis.fetch, no
     try {
       cities = await fetchOpenMeteoGeocode(fetchImpl, text, { count: 8 })
     } catch (error) {
-      logWarn(`[dsh-weather-canopy] city search failed: ${errorMessage(error)}`)
+      logWarn(`[dsh-tree] city search failed: ${errorMessage(error)}`)
       throw new WeatherServiceError('城市搜索服务暂时不可用，请稍后重试', {
         status: 502,
         code: 'search_unavailable',

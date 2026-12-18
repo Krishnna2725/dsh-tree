@@ -22,7 +22,7 @@ export const GEOCODE_TIMEOUT_MS = 8000
 export const CHINA_SEARCH_TIMEOUT_MS = 4000
 export const WEATHER_TIMEOUT_MS = 8000
 
-const GENERIC_USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 dsh-weather-canopy'
+const GENERIC_USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 dsh-tree'
 
 /**
  * China Weather serves its public pages to browser-like clients and checks the

@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: 'dsh-weather-canopy',
+  id: 'dsh-tree',
   factory(require) {
     const React = require('react')
     const createElement = React.createElement
@@ -21,16 +21,16 @@ window.__ModuleLoader__.load({
     /*__ENGINE__*/
     /*__CSS__*/
 
-    const NS = 'dsh-weather-canopy'
-    const PLUGIN_ID = 'dsh-weather-canopy'
-    const STYLE_ID = 'dsh-weather-canopy-style'
+    const NS = 'dsh-tree'
+    const PLUGIN_ID = 'dsh-tree'
+    const STYLE_ID = 'dsh-tree-style'
 
     function resolveRootUrl() {
       const url = new URL(document.baseURI)
       if (!url.pathname.endsWith('/')) url.pathname = url.pathname.replace(/[^/]*$/, '')
       url.search = ''
       url.hash = ''
-      return new URL('dsh-weather-canopy/', url)
+      return new URL('dsh-tree/', url)
     }
 
     const ROOT_URL = resolveRootUrl()
@@ -46,7 +46,7 @@ window.__ModuleLoader__.load({
 
     const STRINGS = {
       zh: {
-        'nav': '天气枫树',
+        'nav': '一棵树',
         'loading': '正在读取天气…',
         'loadFailed': '天气数据读取失败',
         'requestTimeout': '请求超时，请稍后重试',
@@ -70,8 +70,8 @@ window.__ModuleLoader__.load({
         'scene.night': '月夜',
         'follow': '跟随实况',
         'followNote': '按实况天气和当地昼夜自动切景；关闭后可手动选景。',
-        'showTree': '显示枫树',
-        'showTreeNote': '仅隐藏枫树，界面配色不受影响。',
+        'showTree': '显示一棵树',
+        'showTreeNote': '仅隐藏树，界面配色不受影响。',
         'city': '城市与天气',
         'searchPlaceholder': '输入城市名',
         'search': '搜索',
@@ -84,7 +84,7 @@ window.__ModuleLoader__.load({
         'autoLocateNote': '自动定位根据网络 IP 估算，可能不够精确。',
         'saving': '保存中…',
         'savingCity': '正在切换城市…',
-        'treeUnavailable': '枫树画面加载失败，天气与配色仍可使用。',
+        'treeUnavailable': '树暂时未能显示，天气与配色仍可使用。',
         'close': '关闭',
         'adjustTree': '调整位置和大小',
         'finishAdjust': '完成调整',
@@ -92,7 +92,7 @@ window.__ModuleLoader__.load({
         'adjustHint': '拖动移动 · 拖四角缩放 · Esc 完成',
       },
       en: {
-        'nav': 'Weather Canopy',
+        'nav': 'dsh-tree',
         'loading': 'Reading the weather…',
         'loadFailed': 'Weather data is unavailable',
         'requestTimeout': 'The request timed out. Please try again.',
@@ -116,7 +116,7 @@ window.__ModuleLoader__.load({
         'scene.night': 'Moonlit night',
         'follow': 'Follow live weather',
         'followNote': 'Switch scenes automatically from live weather and local daylight. Turn it off to choose a scene yourself.',
-        'showTree': 'Show maple',
+        'showTree': 'Show tree',
         'showTreeNote': 'Hides the tree only; interface colors stay the same.',
         'city': 'City & weather',
         'searchPlaceholder': 'Type a city name',
@@ -130,7 +130,7 @@ window.__ModuleLoader__.load({
         'autoLocateNote': 'Automatic location uses your network IP and may be approximate.',
         'saving': 'Saving…',
         'savingCity': 'Switching city…',
-        'treeUnavailable': 'The canopy artwork failed to load; weather and colors still work.',
+        'treeUnavailable': 'The tree could not be displayed; weather and colors still work.',
         'close': 'Close',
         'adjustTree': 'Adjust position & size',
         'finishAdjust': 'Done adjusting',
@@ -141,7 +141,7 @@ window.__ModuleLoader__.load({
 
     // v2 stores nx against the main conversation column instead of the whole
     // viewport, so an older saved position would land in the wrong place.
-    const TREE_LAYOUT_KEY = 'dsh-weather-canopy:tree-layout:v2'
+    const TREE_LAYOUT_KEY = 'dsh-tree:tree-layout:v2'
     function clampNumber(value, min, max) {
       return Math.max(min, Math.min(max, value))
     }
@@ -258,7 +258,7 @@ window.__ModuleLoader__.load({
         if (disposed) return
         snapshot = Object.freeze(Object.assign({}, snapshot, patch))
         for (const listener of Array.from(listeners)) {
-          try { listener() } catch (error) { console.error('[weather-canopy] subscriber failed', error) }
+          try { listener() } catch (error) { console.error('[dsh-tree] subscriber failed', error) }
         }
       }
 
@@ -999,7 +999,7 @@ window.__ModuleLoader__.load({
           engine.resize()
         }).catch((error) => {
           if (cancelled) return
-          console.error('[weather-canopy] canopy failed', error)
+          console.error('[dsh-tree] canopy failed', error)
           rt.store.setTreeError(errorMessage(error))
           rt.ready = false
         })
@@ -1183,13 +1183,13 @@ window.__ModuleLoader__.load({
           // again before the new disposer has been stored.
           rt.appliedScene = scene
           if (rt.themeDisposer) {
-            try { rt.themeDisposer() } catch (error) { console.error('[weather-canopy] theme cleanup failed', error) }
+            try { rt.themeDisposer() } catch (error) { console.error('[dsh-tree] theme cleanup failed', error) }
             rt.themeDisposer = null
           }
           try {
             rt.themeDisposer = ctx.theme.overrideTokens(THEME_SOURCE, buildThemeOverrides(scene))
           } catch (error) {
-            console.error('[weather-canopy] theme overlay failed', error)
+            console.error('[dsh-tree] theme overlay failed', error)
             rt.themeDisposer = null
           }
         }
@@ -1209,7 +1209,7 @@ window.__ModuleLoader__.load({
         if (rt.scene === scene) return
         rt.scene = scene
         rt.engine.start(scene).catch((error) => {
-          console.error('[weather-canopy] scene change failed', error)
+          console.error('[dsh-tree] scene change failed', error)
         })
       }
 
@@ -1237,7 +1237,7 @@ window.__ModuleLoader__.load({
       rt.applyScene = applyScene
       rt.scheduleRefresh = scheduleRefresh
 
-      ctx.effect(() => ctx.locale.register(NS, STRINGS), 'weather-canopy: dictionaries')
+      ctx.effect(() => ctx.locale.register(NS, STRINGS), 'dsh-tree: dictionaries')
 
       ctx.slots.inject('shell.overlay', () => ctx.slots.register({
         name: 'shell.overlay',
@@ -1292,7 +1292,7 @@ window.__ModuleLoader__.load({
           } catch (error) { /* the page is unloading */ }
           if (styleNode && styleNode.dataset.owner === owner) styleNode.remove()
         }
-      }, 'weather-canopy: runtime')
+      }, 'dsh-tree: runtime')
 
       // Keep the palette honest if the host is still settling its own theme
       // before our first state arrives.
@@ -1307,7 +1307,7 @@ window.__ModuleLoader__.load({
         // once so the clear palette is present if state never arrives.
         const startup = setTimeout(sync, 1500)
         return () => clearTimeout(startup)
-      }, 'weather-canopy: startup palette')
+      }, 'dsh-tree: startup palette')
     }
 
     return {

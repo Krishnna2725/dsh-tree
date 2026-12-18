@@ -79,9 +79,9 @@ async function boot(overrides = {}, { homeDir, start = NOW0, fetchWrap } = {}) {
     logs,
     service,
     fetchImpl,
-    dataDir: path.join(home, 'dsh-weather-canopy'),
-    statePath: path.join(home, 'dsh-weather-canopy', 'state.json'),
-    weatherPath: path.join(home, 'dsh-weather-canopy', 'weather-cache.json'),
+    dataDir: path.join(home, 'dsh-tree'),
+    statePath: path.join(home, 'dsh-tree', 'state.json'),
+    weatherPath: path.join(home, 'dsh-tree', 'weather-cache.json'),
   }
 }
 
@@ -400,7 +400,7 @@ test('updatePreferences validates strictly, never half-applies a bad patch, and 
   assert.equal(blank.resolvedScene, resolveScene({ preferences: blank.preferences, weather: null, sun: null, now: NOW0, timezone: null }))
   assert.ok(SCENES.includes(blank.resolvedScene))
   assert.equal(h.upstream.calls.length, 0, 'preference updates never detect location or fetch weather')
-  assert.deepEqual(await readdir(h.home), ['dsh-weather-canopy'])
+  assert.deepEqual(await readdir(h.home), ['dsh-tree'])
   assert.deepEqual(await readdir(h.dataDir), ['state.json'])
 
   // A rejected mixed patch leaves the previously persisted preferences untouched.
@@ -1569,7 +1569,7 @@ test('corrupt JSON files are tolerated, logged, and rewritten with fresh live da
 test('an unusable data directory never crashes the service and it still serves live state', async () => {
   const home = await makeHome()
   // A regular file occupies the location where the data directory should be.
-  await writeFile(path.join(home, 'dsh-weather-canopy'), 'not a directory', 'utf8')
+  await writeFile(path.join(home, 'dsh-tree'), 'not a directory', 'utf8')
   const h = await boot({}, { homeDir: home })
   const state = await h.service.getState()
   assert.equal(state.dataStatus, 'live')
@@ -1592,7 +1592,7 @@ test('an unusable data directory never crashes the service and it still serves l
 
 test('unknown persisted schema versions are discarded in favour of safe defaults', async () => {
   const home = await makeHome()
-  const dataDir = path.join(home, 'dsh-weather-canopy')
+  const dataDir = path.join(home, 'dsh-tree')
   await mkdir(dataDir, { recursive: true })
   await writeFile(
     path.join(dataDir, 'state.json'),
@@ -1649,7 +1649,7 @@ test('unknown persisted schema versions are discarded in favour of safe defaults
 
 test('partially invalid persisted fields are normalized field-by-field and a broken manual record falls back to auto', async () => {
   const home = await makeHome()
-  const dataDir = path.join(home, 'dsh-weather-canopy')
+  const dataDir = path.join(home, 'dsh-tree')
   await mkdir(dataDir, { recursive: true })
   await writeFile(
     path.join(dataDir, 'state.json'),
@@ -1701,7 +1701,7 @@ test('partially invalid persisted fields are normalized field-by-field and a bro
 
 test('a hand-written valid manual location + weather cache is restored without network and uses the persisted CN code when due', async () => {
   const home = await makeHome()
-  const dataDir = path.join(home, 'dsh-weather-canopy')
+  const dataDir = path.join(home, 'dsh-tree')
   await mkdir(dataDir, { recursive: true })
   const fetchedAt = NOW0 - 5 * MINUTE
   const observedAt = Date.UTC(2026, 11, 17, 17, 0) // 01:00 +08
@@ -1794,7 +1794,7 @@ test('a hand-written valid manual location + weather cache is restored without n
 
 test('a weather cache recorded for another location is ignored', async () => {
   const home = await makeHome()
-  const dataDir = path.join(home, 'dsh-weather-canopy')
+  const dataDir = path.join(home, 'dsh-tree')
   await mkdir(dataDir, { recursive: true })
   const autoLocation = { ...HK_LOCATION, source: 'auto' }
   await writeFile(

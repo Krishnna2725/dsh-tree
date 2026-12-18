@@ -1,7 +1,7 @@
 /**
- * File persistence for the weather host plugin.
+ * File persistence for the dsh-tree host plugin.
  *
- * Two small JSON documents live under `<homeDir>/dsh-weather-canopy/`:
+ * Two small JSON documents live under `<homeDir>/dsh-tree/`:
  *   - state.json          preferences + location selection + auto-location cache
  *   - weather-cache.json  last successful weather, failure counter, retry time
  *
@@ -15,7 +15,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
-export const DATA_DIR_NAME = 'dsh-weather-canopy'
+export const DATA_DIR_NAME = 'dsh-tree'
 export const STATE_FILE_NAME = 'state.json'
 export const WEATHER_CACHE_FILE_NAME = 'weather-cache.json'
 
@@ -48,13 +48,13 @@ export async function readJsonFile(file, options = {}) {
     if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
       return { value: null, status: 'missing' }
     }
-    warn(options.logger, `[dsh-weather-canopy] cannot read ${file}: ${messageOf(error)}`)
+    warn(options.logger, `[dsh-tree] cannot read ${file}: ${messageOf(error)}`)
     return { value: null, status: 'unreadable', error }
   }
   try {
     return { value: JSON.parse(text), status: 'ok' }
   } catch (error) {
-    warn(options.logger, `[dsh-weather-canopy] ignoring corrupt JSON in ${file}: ${messageOf(error)}`)
+    warn(options.logger, `[dsh-tree] ignoring corrupt JSON in ${file}: ${messageOf(error)}`)
     return { value: null, status: 'corrupt', error }
   }
 }
@@ -74,7 +74,7 @@ export async function writeJsonAtomic(file, data, options = {}) {
   try {
     body = `${JSON.stringify(data, null, 2)}\n`
   } catch (error) {
-    warn(options.logger, `[dsh-weather-canopy] cannot serialize ${file}: ${messageOf(error)}`)
+    warn(options.logger, `[dsh-tree] cannot serialize ${file}: ${messageOf(error)}`)
     return false
   }
   const tmp = `${file}.${process.pid}.${Date.now().toString(36)}.${randomBytes(6).toString('hex')}.tmp`
@@ -84,14 +84,14 @@ export async function writeJsonAtomic(file, data, options = {}) {
     await rename(tmp, file)
     return true
   } catch (error) {
-    warn(options.logger, `[dsh-weather-canopy] cannot write ${file}: ${messageOf(error)}`)
+    warn(options.logger, `[dsh-tree] cannot write ${file}: ${messageOf(error)}`)
     await rm(tmp, { force: true }).catch(() => {})
     return false
   }
 }
 
 /**
- * Create the persistence facade rooted at `<homeDir>/dsh-weather-canopy`.
+ * Create the persistence facade rooted at `<homeDir>/dsh-tree`.
  *
  * @param {{homeDir: string, logger?: {warn?: Function}}} options
  */

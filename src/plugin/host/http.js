@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 
 import { WeatherServiceError, isPlainObject } from './errors.js'
 
-export const DEFAULT_BASE_PATH = '/dsh-weather-canopy'
+export const DEFAULT_BASE_PATH = '/dsh-tree'
 
 /** Request bodies for JSON endpoints are capped at 16 KiB. */
 export const MAX_BODY_BYTES = 16 * 1024
@@ -261,7 +261,7 @@ export function createRequestHandler({ service, base = DEFAULT_BASE_PATH, assets
       fileReal = await realpath(candidate)
     } catch (error) {
       if (isFileSystemMissing(error)) throw new HttpError(404, 'not_found', '资源不存在')
-      logError(logger, `[dsh-weather-canopy] cannot resolve asset ${candidate}: ${errorMessage(error)}`)
+      logError(logger, `[dsh-tree] cannot resolve asset ${candidate}: ${errorMessage(error)}`)
       throw new HttpError(500, 'internal_error', '素材读取失败')
     }
     // Symlinks may not lead outside the artwork directory.
@@ -276,7 +276,7 @@ export function createRequestHandler({ service, base = DEFAULT_BASE_PATH, assets
     } catch (error) {
       if (error instanceof HttpError) throw error
       if (isFileSystemMissing(error)) throw new HttpError(404, 'not_found', '资源不存在')
-      logError(logger, `[dsh-weather-canopy] cannot read asset ${fileReal}: ${errorMessage(error)}`)
+      logError(logger, `[dsh-tree] cannot read asset ${fileReal}: ${errorMessage(error)}`)
       throw new HttpError(500, 'internal_error', '素材读取失败')
     }
     if (res.writableEnded || res.destroyed) return
@@ -379,7 +379,7 @@ export function createRequestHandler({ service, base = DEFAULT_BASE_PATH, assets
         const status = Number.isInteger(error.status) && error.status >= 400 && error.status < 600 ? error.status : 400
         return sendJson(req, res, status, errorPayload(error.code || 'bad_request', error.message))
       }
-      logError(logger, `[dsh-weather-canopy] unhandled request error: ${errorMessage(error)}`)
+      logError(logger, `[dsh-tree] unhandled request error: ${errorMessage(error)}`)
       return sendJson(req, res, 500, errorPayload('internal_error', '服务器内部错误'))
     }
   }

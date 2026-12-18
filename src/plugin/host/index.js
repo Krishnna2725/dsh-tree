@@ -1,9 +1,9 @@
 /**
- * DeepSeek Harness host plugin entry for the weather maple plugin.
+ * DeepSeek Harness host plugin entry for dsh-tree.
  *
- * Registers one DSH web-server prefix route at `/dsh-weather-canopy` serving
- * both the JSON API (`/dsh-weather-canopy/api/...`) and the plugin artwork
- * (`/dsh-weather-canopy/assets/...`). The route keeps DSH's default
+ * Registers one DSH web-server prefix route at `/dsh-tree` serving
+ * both the JSON API (`/dsh-tree/api/...`) and the plugin artwork
+ * (`/dsh-tree/assets/...`). The route keeps DSH's default
  * authentication (omitted `auth`), so the existing Web UI can call it
  * same-origin with its normal session.
  *
@@ -36,12 +36,12 @@ export {
 export const inject = ['webServer']
 
 /** Prefix mounted under the DSH web server. */
-export const BASE_PATH = '/dsh-weather-canopy'
+export const BASE_PATH = '/dsh-tree'
 
 /**
  * Resolve the DSH home directory used for persistence: `DSH_HOME` when set
  * (the caller may pass it explicitly via registerRoutes), otherwise
- * `~/.dsh`. The weather data lives in `<homeDir>/dsh-weather-canopy`.
+ * `~/.dsh`. The weather data lives in `<homeDir>/dsh-tree`.
  */
 export function resolveHomeDir(env = process.env) {
   const fromEnv = typeof env.DSH_HOME === 'string' ? env.DSH_HOME.trim() : ''
@@ -84,5 +84,5 @@ export function registerRoutes(ctx, options = {}) {
  * @param {any} ctx
  */
 export function apply(ctx) {
-  ctx.effect(() => registerRoutes(ctx), 'dsh-weather-canopy: routes')
+  ctx.effect(() => registerRoutes(ctx), 'dsh-tree: routes')
 }

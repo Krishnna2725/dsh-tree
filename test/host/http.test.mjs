@@ -324,7 +324,7 @@ test('POST /api/preferences validates strictly, persists, and never triggers ups
     assert.equal(state.now, NOW0 + 2 * MINUTE)
     assert.equal(state.nextRefreshAt, NOW0 + 15 * MINUTE)
     assert.equal(env.upstream.calls.length, 2, 'preference changes never hit the network')
-    const stateFile = JSON.parse(await readFile(path.join(env.home, 'dsh-weather-canopy', 'state.json'), 'utf8'))
+    const stateFile = JSON.parse(await readFile(path.join(env.home, 'dsh-tree', 'state.json'), 'utf8'))
     assert.deepEqual(stateFile.preferences, { follow: false, scene: 'snow', showTree: false })
 
     // Partial patches merge with what is already stored.
@@ -343,7 +343,7 @@ test('POST /api/preferences validates strictly, persists, and never triggers ups
     assert.equal(noop.status, 200)
     assert.deepEqual((await noop.json()).preferences, { follow: true, scene: 'rain', showTree: false })
 
-    const persistedBefore = await readFile(path.join(env.home, 'dsh-weather-canopy', 'state.json'), 'utf8')
+    const persistedBefore = await readFile(path.join(env.home, 'dsh-tree', 'state.json'), 'utf8')
     const invalidJson = [
       ['{bad', 'invalid_json'],
       ['', 'invalid_json'],
@@ -365,7 +365,7 @@ test('POST /api/preferences validates strictly, persists, and never triggers ups
       await assertError(bad, 400, code)
     }
     assert.equal(
-      await readFile(path.join(env.home, 'dsh-weather-canopy', 'state.json'), 'utf8'),
+      await readFile(path.join(env.home, 'dsh-tree', 'state.json'), 'utf8'),
       persistedBefore,
       'rejected patches never modify persisted preferences',
     )
@@ -501,7 +501,7 @@ test('POST /api/city switches between manual city and auto IP location, persisti
     assert.equal(dedicated.status, 200)
     const dedicatedState = await dedicated.json()
     assert.deepEqual(dedicatedState.location, HK_LOCATION)
-    assert.equal((await readFile(path.join(env.home, 'dsh-weather-canopy', 'state.json'), 'utf8')).includes('"selection": "auto"'), true)
+    assert.equal((await readFile(path.join(env.home, 'dsh-tree', 'state.json'), 'utf8')).includes('"selection": "auto"'), true)
 
     // Invalid payloads are rejected without touching upstream or state.
     const callsBefore = env.upstream.calls.length
@@ -567,15 +567,15 @@ test('unknown routes and paths outside the mount return JSON 404 without touchin
   try {
     const paths = [
       '/', // origin root, not the mount
-      '/dsh-weather-canopy', // the bare mount has no handler
-      '/dsh-weather-canopy/',
-      '/dsh-weather-canopyish/api/state',
-      '/dsh-weather-canopy/api/nope',
-      '/dsh-weather-canopy/api',
-      '/dsh-weather-canopy/nope',
-      '/dsh-weather-canopy/assets',
-      '/dsh-weather-canopy/assets/missing.webp',
-      '/dsh-weather-canopy/assets/a/b/c.webp',
+      '/dsh-tree', // the bare mount has no handler
+      '/dsh-tree/',
+      '/dsh-treeish/api/state',
+      '/dsh-tree/api/nope',
+      '/dsh-tree/api',
+      '/dsh-tree/nope',
+      '/dsh-tree/assets',
+      '/dsh-tree/assets/missing.webp',
+      '/dsh-tree/assets/a/b/c.webp',
     ]
     for (const suffix of paths) {
       const res = await fetch(env.origin + suffix)
@@ -767,7 +767,7 @@ async function setupAssets(stubService = { getState: async () => ({ ok: true }) 
   await writeFile(path.join(assetsDir, 'nested', 'pic.gif'), Buffer.from('GIF89a'))
   await writeFile(path.join(assetsDir, 'art.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>')
   await writeFile(path.join(assetsDir, '.hidden.webp'), WEBP_BYTES)
-  await writeFile(path.join(assetsDir, 'manifest.json'), '{"name":"weather-canopy"}')
+  await writeFile(path.join(assetsDir, 'manifest.json'), '{"name":"dsh-tree"}')
   await writeFile(path.join(assetsDir, 'notes.txt'), 'private notes')
   await writeFile(path.join(outsideDir, 'secret.webp'), 'OUTSIDE SECRET')
   await writeFile(path.join(outsideDir, 'secret.txt'), 'OUTSIDE SECRET')
@@ -935,7 +935,7 @@ test('a missing artwork directory yields 404 for assets while the API keeps work
 // DSH Host plugin wiring
 // ---------------------------------------------------------------------------
 
-test('registerRoutes registers one unauthenticated-default prefix route at /dsh-weather-canopy and the handler serves API + assets', async () => {
+test('registerRoutes registers one unauthenticated-default prefix route at /dsh-tree and the handler serves API + assets', async () => {
   const home = await makeHome()
   const assetsDir = await mkdtemp(path.join(tmpdir(), 'dsh-weather-wire-assets-'))
   await writeFile(path.join(assetsDir, 'art.svg'), '<svg/>')
@@ -964,7 +964,7 @@ test('registerRoutes registers one unauthenticated-default prefix route at /dsh-
     assert.equal(routes.length, 1)
     const route = routes[0]
     assert.equal(route.kind, 'prefix')
-    assert.equal(route.path, '/dsh-weather-canopy')
+    assert.equal(route.path, '/dsh-tree')
     assert.equal(route.path, BASE_PATH)
     assert.equal(typeof route.handler, 'function')
     assert.equal(Object.hasOwn(route, 'auth'), false, 'DSH default route auth must not be overridden')
@@ -976,7 +976,7 @@ test('registerRoutes registers one unauthenticated-default prefix route at /dsh-
     server = started.server
     assert.equal(disposed, 0)
 
-    const stateRes = await fetch(`${started.origin}/dsh-weather-canopy/api/state`)
+    const stateRes = await fetch(`${started.origin}/dsh-tree/api/state`)
     assert.equal(stateRes.status, 200)
     assert.equal(stateRes.headers.get('cache-control'), 'no-store')
     const state = await stateRes.json()
@@ -984,7 +984,7 @@ test('registerRoutes registers one unauthenticated-default prefix route at /dsh-
     assert.equal(state.weather.label, '晴')
     assert.deepEqual(upstream.calls.map((call) => call.host), ['ipwho.is', 'api.open-meteo.com'])
 
-    const assetRes = await fetch(`${started.origin}/dsh-weather-canopy/assets/art.svg`)
+    const assetRes = await fetch(`${started.origin}/dsh-tree/assets/art.svg`)
     assert.equal(assetRes.status, 200)
     assert.equal(assetRes.headers.get('content-type'), 'image/svg+xml')
     assert.equal(await assetRes.text(), '<svg/>')
@@ -1029,11 +1029,11 @@ test('apply() registers inside ctx.effect exactly once, depends on webServer, an
     const result = apply(ctx)
     assert.equal(result, undefined)
     assert.equal(effects.length, 1)
-    assert.equal(effects[0].label, 'dsh-weather-canopy: routes')
+    assert.equal(effects[0].label, 'dsh-tree: routes')
     assert.equal(typeof effects[0].cleanup, 'function')
     assert.equal(routes.length, 1)
     assert.equal(routes[0].kind, 'prefix')
-    assert.equal(routes[0].path, '/dsh-weather-canopy')
+    assert.equal(routes[0].path, '/dsh-tree')
     assert.equal(Object.hasOwn(routes[0], 'auth'), false)
     assert.equal(typeof routes[0].handler, 'function')
     assert.equal(disposed, 0)
@@ -1050,14 +1050,14 @@ test('apply() registers inside ctx.effect exactly once, depends on webServer, an
 })
 
 test('registerRoutes honours a custom mount base and rejects invalid bases before registering', async () => {
-  assert.equal(normalizeBase(), '/dsh-weather-canopy')
+  assert.equal(normalizeBase(), '/dsh-tree')
   assert.equal(normalizeBase('/x/y/'), '/x/y')
   assert.equal(normalizeBase('/x/y///'), '/x/y')
   assert.equal(normalizeBase('/a'), '/a')
   for (const bad of ['/', '///', '', 'relative/path', null, 42]) {
     assert.throws(() => normalizeBase(bad), TypeError, String(bad))
   }
-  assert.equal(normalizeBase(undefined), '/dsh-weather-canopy')
+  assert.equal(normalizeBase(undefined), '/dsh-tree')
 
   const home = await makeHome()
   const assetsDir = await mkdtemp(path.join(tmpdir(), 'dsh-weather-base-assets-'))
@@ -1109,7 +1109,7 @@ test('registerRoutes honours a custom mount base and rejects invalid bases befor
     assert.equal(assetRes.headers.get('content-type'), 'image/gif')
     assert.equal(assetRes.headers.get('cache-control'), 'public, max-age=3600, must-revalidate')
     assert.deepEqual(Buffer.from(await assetRes.arrayBuffer()), gif)
-    const defaultBase = await fetch(`${started.origin}/dsh-weather-canopy/api/state`)
+    const defaultBase = await fetch(`${started.origin}/dsh-tree/api/state`)
     assert.equal(defaultBase.status, 404)
     dispose()
     assert.equal(disposed, 1)

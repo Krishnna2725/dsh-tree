@@ -1,5 +1,5 @@
 /**
- * dsh-weather-canopy — weather theme override token maps.
+ * dsh-tree — weather theme override token maps.
  *
  * Pure data + pure functions: no DOM, no DSH import, no I/O. The plugin's
  * client entry hands `buildThemeOverrides(scene)` straight to
@@ -57,7 +57,7 @@
  * sidebar glass/wash tokens, fonts, radii, shadows).
  */
 
-export const THEME_SOURCE = 'dsh-weather-canopy'
+export const THEME_SOURCE = 'dsh-tree'
 
 export const SCENES = Object.freeze(['clear', 'rain', 'snow', 'dusk', 'night'])
 

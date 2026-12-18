@@ -1,4 +1,4 @@
-# 天气枫树 · Host 数据层
+# dsh-tree · Host 数据层
 
 插件在 DeepSeek Harness Web Server 中运行的 Node.js 数据层，使用原生 ESM，无第三方依赖。它负责偏好与天气缓存、城市定位与搜索、天气获取、本地日出日落计算、场景解析，以及 JSON API 和插件素材路由。
 
@@ -21,11 +21,11 @@
 ```js
 export const inject = ['webServer']
 export function apply(ctx) {
-  ctx.effect(() => registerRoutes(ctx), 'dsh-weather-canopy: routes')
+  ctx.effect(() => registerRoutes(ctx), 'dsh-tree: routes')
 }
 ```
 
-路由默认挂载在 `/dsh-weather-canopy`，沿用 DSH WebServer 的鉴权。数据目录优先级为显式 `homeDir`、`DSH_HOME`、`~/.dsh`，实际文件位于其中的 `dsh-weather-canopy/`。素材目录默认为 `assets/plugin`。
+路由默认挂载在 `/dsh-tree`，沿用 DSH WebServer 的鉴权。数据目录优先级为显式 `homeDir`、`DSH_HOME`、`~/.dsh`，实际文件位于其中的 `dsh-tree/`。素材目录默认为 `assets/plugin`。
 
 ## API
 

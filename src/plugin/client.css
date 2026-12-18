@@ -1,4 +1,4 @@
-/* dsh-weather-canopy — the canvas stage sits in the shell overlay; only the
+/* dsh-tree — the canvas stage sits in the shell overlay; only the
    context menu is interactive. Everything is scoped beneath .wc-layer. */
 
 .wc-layer {

@@ -1,4 +1,4 @@
-// dsh-weather-canopy — theme override map tests.
+// dsh-tree — theme override map tests.
 //
 // Node built-in test runner, ESM, zero dependencies:
 //   node --test test/theme.test.mjs
@@ -434,7 +434,7 @@ test('official alias inventory: 141 unique alias tokens', () => {
 })
 
 test('module contract: THEME_SOURCE, SCENES and SCENE_PALETTES', () => {
-  assert.equal(THEME_SOURCE, 'dsh-weather-canopy')
+  assert.equal(THEME_SOURCE, 'dsh-tree')
   assert.deepEqual([...SCENES], ['clear', 'rain', 'snow', 'dusk', 'night'])
   assert.ok(Object.isFrozen(SCENES))
 

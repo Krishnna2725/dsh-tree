@@ -29,12 +29,12 @@ function captureLogger() {
 
 test('createStore builds the namespaced data paths under homeDir and validates its argument', () => {
   const store = createStore({ homeDir: '/tmp/example-home', logger: captureLogger() })
-  assert.equal(DATA_DIR_NAME, 'dsh-weather-canopy')
+  assert.equal(DATA_DIR_NAME, 'dsh-tree')
   assert.equal(STATE_FILE_NAME, 'state.json')
   assert.equal(WEATHER_CACHE_FILE_NAME, 'weather-cache.json')
-  assert.equal(store.dir, path.join('/tmp/example-home', 'dsh-weather-canopy'))
-  assert.equal(store.statePath, path.join('/tmp/example-home', 'dsh-weather-canopy', 'state.json'))
-  assert.equal(store.weatherPath, path.join('/tmp/example-home', 'dsh-weather-canopy', 'weather-cache.json'))
+  assert.equal(store.dir, path.join('/tmp/example-home', 'dsh-tree'))
+  assert.equal(store.statePath, path.join('/tmp/example-home', 'dsh-tree', 'state.json'))
+  assert.equal(store.weatherPath, path.join('/tmp/example-home', 'dsh-tree', 'weather-cache.json'))
   for (const bad of [undefined, null, '', '   ', 42, {}]) {
     assert.throws(() => createStore({ homeDir: bad }), TypeError)
   }
@@ -232,7 +232,7 @@ test('createStore facade round-trips state and weather documents independently',
     assert.equal(await store.writeWeather({ version: 1, weather: null }), true)
     assert.deepEqual((await store.readState()).value, { version: 1, preferences: { follow: true } })
     assert.deepEqual((await store.readWeather()).value, { version: 1, weather: null })
-    const names = (await readdir(path.join(home, 'dsh-weather-canopy'))).sort()
+    const names = (await readdir(path.join(home, 'dsh-tree'))).sort()
     assert.deepEqual(names, ['state.json', 'weather-cache.json'])
 
     // Corrupting one document must not affect the other.

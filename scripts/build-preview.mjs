@@ -61,5 +61,5 @@ const script = source
 const html = template.replace('__PREVIEW_SCRIPT__', () => `\n'use strict';\n${brush}\n${weather}\n${light}\n${script}`);
 
 await mkdir(new URL('dist/', root), { recursive: true });
-await writeFile(new URL('dist/weather-canopy.html', root), html, 'utf8');
-console.log('Built dist/weather-canopy.html');
+await writeFile(new URL('dist/dsh-tree.html', root), html, 'utf8');
+console.log('Built dist/dsh-tree.html');

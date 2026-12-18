@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// Build the local DSH bundle in dist/dsh-weather-canopy.
+// Build the local DSH bundle in dist/dsh-tree.
 // The generated artifact is self-contained: host routes, artwork, locale,
-// metadata, and one browser bundle holding the theme + canopy engine + UI.
+// metadata, and one browser bundle holding the theme + tree engine + UI.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const outDir = path.join(root, 'dist', 'dsh-weather-canopy')
+const outDir = path.join(root, 'dist', 'dsh-tree')
 const rel = (...parts) => path.join(root, ...parts)
 
 function fail(message) {
@@ -69,7 +69,7 @@ loadBaseArtwork(currentTree).then(base => {
   env.onReady();
 }).catch(error => {
   if (disposed) return;
-  console.error('[weather-canopy] artwork failed', error);
+  console.error('[dsh-tree] artwork failed', error);
   env.onError(error);
 });
 `
@@ -109,10 +109,10 @@ client = client.replace('/*__ENGINE__*/', () => engine)
 client = client.replace('/*__CSS__*/', () => `const CSS = ${JSON.stringify(css)};`)
 
 const packageJson = {
-  name: 'dsh-weather-canopy',
+  name: 'dsh-tree',
   version: '0.1.0',
   private: true,
-  description: 'A living weather canopy for DeepSeek Harness: five maple scenes driven by live weather, local time and your theme.',
+  description: 'A living watercolor tree for DeepSeek Harness: five scenes driven by live weather, local time and your theme.',
   type: 'module',
   main: './src/plugin/host/index.js',
   exports: {
@@ -142,32 +142,32 @@ const packageJson = {
   engines: { dsh: '^0.3.0-rc.1' },
 }
 const patch = `- insert:
-    - id: dsh-weather-canopy
-      name: 'dsh-weather-canopy'
+    - id: dsh-tree
+      name: 'dsh-tree'
 `
 const localeZh = {
   meta: {
-    title: '天气枫树',
-    description: '在主界面右上角种一棵随季节座标的枫树：晴朗、下雨、下雪、晚霞、月夜五种场景，跟随实况天气与本地昼夜，并让 DSH 界面配色一起变化。可在设置中开关「跟随实况」、手动选择场景、搜索城市或定位。',
+    title: '一棵树',
+    description: '在主界面种一棵随天气变化的树：晴朗、下雨、下雪、晚霞、月夜五种场景，跟随实况天气与本地昼夜，并让 DSH 界面配色一起变化。可在设置中开关「跟随实况」、显示或隐藏树、手动选择场景、搜索城市或定位。',
   },
 }
 const localeEn = {
   meta: {
-    title: 'Weather Canopy',
-    description: 'A maple canopy in the top-right of the main workspace. Clear, rain, snow, dusk and moonlit night follow live weather and local daylight while the DSH interface palette changes with them.',
+    title: 'dsh-tree',
+    description: 'A living watercolor tree for DeepSeek Harness. Clear, rain, snow, dusk and moonlit night follow live weather and local daylight while the DSH interface palette changes with them.',
   },
 }
-const pluginReadme = `# 天气枫树 · Weather Canopy
+const pluginReadme = `# 一棵树 · dsh-tree
 
-为 DeepSeek Harness 打造的水彩天气树冠。枫树默认位于主会话区右上角，随实况天气与昼夜切换场景，并联动调整界面配色。
+为 DeepSeek Harness 打造的水彩树。默认位于主会话区右上角，随实况天气与昼夜切换场景，并联动调整界面配色。
 
 ## 使用
 
-- 在「设置 → 天气枫树」打开完整设置，或右键点击树冠打开快捷菜单。
+- 在「设置 → 一棵树」打开完整设置，或右键点击树打开快捷菜单。
 - **跟随实况**：开启后根据所在城市天气、日出日落与当地时间，自动选择晴朗、下雨、下雪、晚霞或月夜；关闭后可手动选景。
-- **显示枫树**：隐藏树冠画面，不改界面配色与偏好设置；停用插件请在 DSH 插件列表中操作。
-- **位置与大小**：右键树冠选择「调整位置和大小」，拖动框内移动，拖四角等比缩放。按 Esc、「完成调整」或点击框外结束；可随时恢复默认位置和大小。设置保存在当前浏览器。
-- **风与落叶**：鼠标划过树冠会带动枝叶；快速来回滑动会掀起阵风，风越强，落叶越多、飘得越远。雨天叶片湿重更早脱落，雪天叶上的积雪会让下落更迟缓。
+- **显示一棵树**：隐藏树，不改界面配色与偏好设置；停用插件请在 DSH 插件列表中操作。
+- **位置与大小**：右键树选择「调整位置和大小」，拖动框内移动，拖四角等比缩放。按 Esc、「完成调整」或点击框外结束；可随时恢复默认位置和大小。设置保存在当前浏览器。
+- **风与落叶**：鼠标划过树会带动枝叶；快速来回滑动会掀起阵风，风越强，落叶越多、飘得越远。雨天叶片湿重更早脱落，雪天叶上的积雪会让下落更迟缓。
 - 天气每 15 分钟自动更新，也可手动刷新、搜索城市或按 IP 自动定位。
 `
 
@@ -187,7 +187,7 @@ fs.writeFileSync(path.join(outDir, 'package.json'), JSON.stringify(packageJson, 
 fs.writeFileSync(path.join(outDir, 'cordis.patch.yml'), patch)
 fs.writeFileSync(path.join(outDir, 'README.md'), pluginReadme)
 fs.writeFileSync(path.join(outDir, 'src', 'plugin', 'host', 'package.json'), JSON.stringify({
-  name: 'dsh-weather-canopy-host',
+  name: 'dsh-tree-host',
   private: true,
   type: 'module',
 }, null, 2) + '\n')
