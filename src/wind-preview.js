@@ -67,26 +67,29 @@ function resize(){
   const areaWidth=areaRight-areaLeft;
   // Keep clear of the window controls only when the main column reaches the
   // window edge; with a right sidebar open the tree hugs the column instead.
-  const rightGap=treeArea ? Math.max(12,reserve-(width-areaRight)) : reserve;
-  const widthBudget=Math.max(80,areaWidth-rightGap-16);
+  const rightGap=currentTree==='bamboo'
+    ? 0
+    : (treeArea ? Math.max(12,reserve-(width-areaRight)) : reserve);
+  const treeDepth=currentTree==='bamboo' ? 915 : artDepth;
+  const widthBudget=Math.max(80,areaWidth-rightGap-(currentTree==='bamboo'?0:16));
   const baseScale=Math.min(viewportHeight*.2*.755*sizeScale/artDepth,widthBudget/sourceW);
   // Never let an enlarged or moved tree leave the main conversation area.
   const fitScale=Math.max(.04,Math.min(Math.max(80,areaWidth-12)/sourceW,(viewportHeight-12)/sourceH));
   const layoutScale=clamp(treeLayoutScale,.45,Math.max(1,fitScale/Math.max(.0001,baseScale)));
   // The band grows with the artwork instead of clipping it, so the canopy always shows whole.
   const scale=baseScale*layoutScale;
-  const w=sourceW*scale, h=sourceH*scale, depth=artDepth*scale;
-  const defaultHeight=Math.round(artDepth*baseScale*1.07)+6;
+  const w=sourceW*scale, h=sourceH*scale, depth=treeDepth*scale;
+  const defaultHeight=Math.round(treeDepth*baseScale*1.07)+6;
   const naturalX=areaRight-rightGap-w;
   const maxX=Math.max(0,areaWidth-w), maxY=Math.max(0,viewportHeight-h);
   const x=treeLayoutNX===null
     ? clamp(naturalX,areaLeft,areaLeft+maxX)
     : clamp(areaLeft+treeLayoutNX*maxX,areaLeft,areaLeft+maxX);
   const y=treeLayoutNY===null ? 0 : clamp(treeLayoutNY*maxY,0,maxY);
-  const height=Math.max(defaultHeight,Math.round(y+artDepth*scale*1.07)+6);
+  const height=Math.max(defaultHeight,Math.round(y+treeDepth*scale*1.07)+6);
   stage.style.height=height+'px';
   document.documentElement.style.setProperty('--stage-h',height+'px');
-  stage.dataset.label='顶部 '+Math.round(100*artDepth*scale/viewportHeight)+'%';
+  stage.dataset.label='顶部 '+Math.round(100*treeDepth*scale/viewportHeight)+'%';
   const dpr=Math.min(devicePixelRatio||1,2);
   tree.width=Math.round(width*dpr); tree.height=Math.round(height*dpr);
   air.width=Math.round(width*dpr); air.height=Math.round(height*dpr);
@@ -916,12 +919,23 @@ function loadImageAsset(src){
 
 function loadBaseArtwork(treeId){
   if(baseCache.has(treeId))return baseCache.get(treeId);
-  const paths=trees[treeId].layers;
-  const maskSrc=trees[treeId].rigMasks;
-  const promise=Promise.all([
-    Promise.all(rows.map(row=>loadImageAsset(paths[row.name]))),
-    maskSrc?loadImageAsset(maskSrc):Promise.resolve(null),
-  ]).then(([images,maskImg])=>{
+  const cfg=trees[treeId];
+  if(cfg.canopy){
+    const promise=loadImageAsset(cfg.canopy).then(img=>{
+      if(img.naturalWidth!==sourceW||img.naturalHeight!==sourceH)throw new Error('树冠底图尺寸不一致');
+      const sites=scanCanopyWeather([img],sourceW,sourceH,915,()=>1,false,10);
+      const [canopyTex]=uploadCanopyTextures([img]);
+      return {
+        images:[img],textures:[canopyTex],canopyTex,
+        hit:sites.hit,snowSites:sites,
+      };
+    });
+    baseCache.set(treeId,promise);
+    promise.catch(()=>baseCache.delete(treeId));
+    return promise;
+  }
+  const paths=cfg.layers;
+  const promise=Promise.all(rows.map(row=>loadImageAsset(paths[row.name]))).then(images=>{
     if(images.some(image=>image.naturalWidth!==sourceW||image.naturalHeight!==sourceH)){
       throw new Error('树冠底图尺寸不一致');
     }
@@ -929,7 +943,6 @@ function loadBaseArtwork(treeId){
     return {
       images,
       textures:uploadCanopyTextures(images),
-      rigMaskTex:maskImg?uploadNearestTexture(maskImg):null,
       hit:sites.hit,
       snowSites:sites,
     };
@@ -946,6 +959,27 @@ function loadWeatherArtwork(treeId,kind){
   const rain=kind==='rain'||kind==='rainLegacy';
   const snow=kind==='snow';
   const legacy=kind==='rainLegacy';
+  if(paths.canopy){
+    const promise=Promise.all([
+      loadImageAsset(paths.canopy),
+      loadImageAsset(paths.atlas),
+    ]).then(([img,atlas])=>{
+      if(img.naturalWidth!==sourceW||img.naturalHeight!==sourceH||
+        atlas.naturalWidth!==1261||atlas.naturalHeight!==1247){
+        throw new Error('天气图层尺寸与原画坐标不一致');
+      }
+      const sites=scanCanopyWeather([img],sourceW,sourceH,915,()=>1,rain,10);
+      const [canopyTex]=uploadCanopyTextures([img]);
+      return {
+        images:[img],atlas,wash:rain?sharedWashImage:null,textures:[canopyTex],canopyTex,snowTex:snow,hit:sites.hit,
+        rain:rain?createCanopyWeather($('weather-layer'),sites,legacy):null,
+        snow:snow?createCanopySnow($('weather-layer'),sites):null,
+      };
+    });
+    weatherCache.set(cacheKey,promise);
+    promise.catch(()=>weatherCache.delete(cacheKey));
+    return promise;
+  }
   const promise=Promise.all([
     Promise.all(rows.map(row=>loadImageAsset(paths[row.name]))),
     loadImageAsset(paths.atlas),
@@ -967,11 +1001,11 @@ function loadWeatherArtwork(treeId,kind){
 }
 
 function drawCanopyGL(bends,press){
-  if(currentTree==='bamboo'&&bambooRig&&defaultArtwork?.rigMaskTex){
+  if(currentTree==='bamboo'&&bambooRig&&defaultArtwork?.canopyTex){
     const rainFlow=mode==='rain'?continuousRainfallAt(elapsed,plan?.seed||0):0;
     const rainWet=mode==='rain'?((playing||paused)?(.26+.74*rainFlow):.28):0;
     const snowCover=mode==='snow'?snowCoverAt(elapsed,plan?.seed||0):0;
-    bambooRig.renderGL(scene,activeArtwork,defaultArtwork,defaultArtwork.rigMaskTex,{
+    bambooRig.renderGL(scene,activeArtwork,defaultArtwork,{
       bends,press,elapsed,mode,snowCover,rainWet,
       lightOn:$('light').checked,
       windFn:plan?.wind?windResponse:null,
@@ -1024,7 +1058,7 @@ function drawCanopyGL(bends,press){
 }
 
 function drawCanopy(bends,press){
-  const isBamboo=currentTree==='bamboo'&&bambooRig&&defaultArtwork?.rigMaskTex;
+  const isBamboo=currentTree==='bamboo'&&bambooRig&&defaultArtwork?.canopyTex;
   const brushActive=isBamboo?bambooRig.active:brush.painted;
   const snowShed=isBamboo?bambooRig.hasSnowShed:brush.hasSnowShed;
   const still=bends.every((value,i)=>Math.abs(value-previousBend[i])<.00018);
@@ -1193,7 +1227,7 @@ function weatherLiveStatus(){
 }
 
 function paint(){
-  if(!loaded)return;
+  if(!loaded||!activeArtwork)return;
   const live=(playing||paused)&&plan;
   const legacyRain=mode==='rainLegacy';
   const weatherSeed=plan?.seed||0;
@@ -1345,6 +1379,7 @@ async function selectTree(treeId){
     nextMode=nextMode==='rainLegacy'?'rain':'snow';
   }
   await start(nextMode);
+  resize();
 }
 function wake(){
   if(!request&&!document.hidden)request=requestAnimationFrame(tick);
@@ -1910,8 +1945,8 @@ const foregroundLayer = (() => {
       // Here we draw ONLY rare, smooth-gliding single bamboo leaves launched from real moving tips.
       const rel=bambooRig.takeRelease(now);
       if(rel){
-        const s=bambooRig.sprays[rel.clusterIdx];
-        const lsp=bambooAtlasLeaves[rel.clusterIdx%3===0?'leafRed':rel.clusterIdx%3===1?'leafGold':'leafAmber'];
+        const s=bambooRig.tipSites[rel.tipIdx??0];
+        const lsp=s.sprite;
         const leafNode={sprite:lsp,sx:.165,sy:.165,phase:s.phase};
         const sx=s.tipX/sourceW*artworkWidth, sy=s.tipY/sourceH*artworkHeight;
         const path=bambooLeafTrajectory({x:sx,y:sy,angle:s.worldAngle},[rel.direction*26+s.tipVx*.35,12+s.tipVy*.25],
@@ -2043,10 +2078,10 @@ loadBaseArtwork(currentTree).then(base=>{
   defaultArtwork=base;
   activeArtwork=defaultArtwork;
   window.addEventListener('mousemove',(event)=>{
-    if(reduce.matches||document.hidden||event.buttons){brush.forgetPointer();bambooRig?.forgetPointer();pointerWindForget();return;}
+    if(!activeArtwork||reduce.matches||document.hidden||event.buttons){brush.forgetPointer();bambooRig?.forgetPointer();pointerWindForget();return;}
     let awake=pointerWindMove(event.clientX,event.clientY,event.timeStamp);
     if(currentTree==='bamboo'&&bambooRig){
-      if(bambooRig.move(event.clientX,event.clientY,event.timeStamp,scene,mode==='snow'))awake=true;
+      if(bambooRig.move(event.clientX,event.clientY,event.timeStamp,scene,activeArtwork.hit,mode==='snow'))awake=true;
     }else if(brush.move(event.clientX,event.clientY,event.timeStamp,scene,activeArtwork.hit,foregroundLayer.foregroundHit,mode==='snow'))awake=true;
     if((mode==='rain'||mode==='snow'||mode==='dusk'||mode==='night')&&rainWash.pointerMove(event.clientX,event.clientY,event.timeStamp,scene))awake=true;
     if(awake)wake();

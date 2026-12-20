@@ -14,7 +14,7 @@ async function loadSet(prefix, hasAtlas = true) {
 
 const [template, source, brush, bamboo, weather, light, sharedWash, mapleLayers, mapleAtlas,
   mapleRain, mapleRainLegacy, mapleSnow, mapleSnowLegacy,
-  bambooBase, bambooRain, bambooSnow, bambooRigMasks] = await Promise.all([
+  bambooCanopy, bambooAtlas, bambooRainCanopy, bambooRainAtlas, bambooSnowCanopy, bambooSnowAtlas] = await Promise.all([
   read('src/preview.html', 'utf8'),
   read('src/wind-preview.js', 'utf8'),
   read('src/canopy-brush.js', 'utf8'),
@@ -28,13 +28,15 @@ const [template, source, brush, bamboo, weather, light, sharedWash, mapleLayers,
   loadSet('weather/rain-legacy'),
   loadSet('weather/snow'),
   loadSet('weather/snow-legacy'),
-  loadSet('bamboo'),
-  loadSet('bamboo/weather/rain'),
-  existsSync(new URL('assets/bamboo/weather/snow/front.png', root))
-    ? loadSet('bamboo/weather/snow')
+  pngUrl('bamboo/canopy.png'),
+  pngUrl('bamboo/atlas.png'),
+  pngUrl('bamboo/weather/rain/canopy.png'),
+  pngUrl('bamboo/weather/rain/atlas.png'),
+  existsSync(new URL('assets/bamboo/weather/snow/canopy.png', root))
+    ? pngUrl('bamboo/weather/snow/canopy.png')
     : Promise.resolve(null),
-  existsSync(new URL('assets/bamboo/rig-masks.png', root))
-    ? pngUrl('bamboo/rig-masks.png')
+  existsSync(new URL('assets/bamboo/weather/snow/atlas.png', root))
+    ? pngUrl('bamboo/weather/snow/atlas.png')
     : Promise.resolve(null),
 ]);
 
@@ -50,12 +52,11 @@ const trees = {
     },
   },
   bamboo: {
-    layers: Object.fromEntries(layers.map((layer) => [layer, bambooBase[layer]])),
-    atlas: bambooBase.atlas,
-    ...(bambooRigMasks ? { rigMasks: bambooRigMasks } : {}),
+    canopy: bambooCanopy,
+    atlas: bambooAtlas,
     weather: {
-      rain: bambooRain,
-      ...(bambooSnow ? { snow: bambooSnow } : {}),
+      rain: { canopy: bambooRainCanopy, atlas: bambooRainAtlas },
+      ...(bambooSnowCanopy && bambooSnowAtlas ? { snow: { canopy: bambooSnowCanopy, atlas: bambooSnowAtlas } } : {}),
     },
   },
 };
