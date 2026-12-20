@@ -12,12 +12,13 @@ async function loadSet(prefix, hasAtlas = true) {
   return Object.fromEntries(pieces.map((piece, index) => [piece, files[index]]));
 }
 
-const [template, source, brush, weather, light, sharedWash, mapleLayers, mapleAtlas,
+const [template, source, brush, bamboo, weather, light, sharedWash, mapleLayers, mapleAtlas,
   mapleRain, mapleRainLegacy, mapleSnow, mapleSnowLegacy,
-  bambooBase, bambooRain, bambooSnow] = await Promise.all([
+  bambooBase, bambooRain, bambooSnow, bambooRigMasks] = await Promise.all([
   read('src/preview.html', 'utf8'),
   read('src/wind-preview.js', 'utf8'),
   read('src/canopy-brush.js', 'utf8'),
+  read('src/canopy-bamboo.js', 'utf8'),
   read('src/canopy-weather.js', 'utf8'),
   read('src/canopy-light.js', 'utf8'),
   pngUrl('weather/rain/wash.png'),
@@ -31,6 +32,9 @@ const [template, source, brush, weather, light, sharedWash, mapleLayers, mapleAt
   loadSet('bamboo/weather/rain'),
   existsSync(new URL('assets/bamboo/weather/snow/front.png', root))
     ? loadSet('bamboo/weather/snow')
+    : Promise.resolve(null),
+  existsSync(new URL('assets/bamboo/rig-masks.png', root))
+    ? pngUrl('bamboo/rig-masks.png')
     : Promise.resolve(null),
 ]);
 
@@ -48,6 +52,7 @@ const trees = {
   bamboo: {
     layers: Object.fromEntries(layers.map((layer) => [layer, bambooBase[layer]])),
     atlas: bambooBase.atlas,
+    ...(bambooRigMasks ? { rigMasks: bambooRigMasks } : {}),
     weather: {
       rain: bambooRain,
       ...(bambooSnow ? { snow: bambooSnow } : {}),
@@ -58,7 +63,7 @@ const trees = {
 const script = source
   .replace('__TREES__', () => JSON.stringify(trees))
   .replace('__SHARED_WASH__', () => JSON.stringify(sharedWash));
-const html = template.replace('__PREVIEW_SCRIPT__', () => `\n'use strict';\n${brush}\n${weather}\n${light}\n${script}`);
+const html = template.replace('__PREVIEW_SCRIPT__', () => `\n'use strict';\n${brush}\n${bamboo}\n${weather}\n${light}\n${script}`);
 
 await mkdir(new URL('dist/', root), { recursive: true });
 await writeFile(new URL('dist/dsh-tree.html', root), html, 'utf8');

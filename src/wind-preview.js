@@ -46,6 +46,8 @@ let treeLayoutScale=1, treeLayoutNX=null, treeLayoutNY=null;
 // null in the standalone preview, where the whole viewport is the stage.
 let treeArea=null;
 const brush=createCanopyBrush(7);
+const bambooRig=gl?createBambooRig(gl):null;
+let mapleQuadBuf=null;
 const sourceW=1618, sourceH=972, artDepth=836;
 
 function applyTreeArea(next){
@@ -93,6 +95,7 @@ function resize(){
   scene={width,height,dpr,w,h,x,y,depth,layoutScale:scale/baseScale,areaLeft,areaWidth,airLeft:Math.max(0,x-w*.24),airRight:Math.min(width-reserve+12,x+w*1.02)};
   previousBend=[NaN,NaN,NaN];
   brush.clear();
+  bambooRig?.clear();
   if(loaded) paint();
 }
 
@@ -578,7 +581,7 @@ const treeConfigs = {
   },
   bamboo: {
     label: '青竹',
-    looseLeafScale: .22,
+    looseLeafScale: .06,
     freqScale: 1.18,
     woodPaths: [
       [
@@ -611,9 +614,9 @@ const treeConfigs = {
       gold:  [0,415,420,415,385,506],
       amber: [420,415,420,415,800,506],
       red:   [840,415,421,415,1225,506],
-      leafRed:   [0,830,420,417,345,917],
-      leafGold:  [420,830,420,417,766,920],
-      leafAmber: [840,830,421,417,1182,916]
+      leafRed:   [66,909,282,294,347,916],
+      leafGold:  [487,911,282,286,768,918],
+      leafAmber: [911,909,274,293,1184,915]
     },
     twigRows: [
       ['twig',[785,345],.34,.22,.12,1.08,[
@@ -855,10 +858,16 @@ function useCanopyProgram(treeId){
   if(!gl)return;
   gpu=compileCanopyProgram(treeId);
   gl.useProgram(gpu.program);
+  if(mapleQuadBuf){
+    gl.bindBuffer(gl.ARRAY_BUFFER,mapleQuadBuf);
+    const corner=gl.getAttribLocation(gpu.program,'a_pos');
+    if(corner>=0){gl.enableVertexAttribArray(corner);gl.vertexAttribPointer(corner,2,gl.FLOAT,false,0,0);}
+  }
 }
 if(gl){
   try{
-    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+    mapleQuadBuf=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,mapleQuadBuf);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0,1,0,0,1,1,1]),gl.STATIC_DRAW);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);   // matches premultiplied output
@@ -882,6 +891,20 @@ function uploadCanopyTextures(images){
   });
 }
 
+function uploadNearestTexture(img){
+  if(!gl)return null;
+  const texture=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,texture);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  return texture;
+}
+
 function loadImageAsset(src){
   return new Promise((resolve,reject)=>{
     const image=new Image();
@@ -894,7 +917,11 @@ function loadImageAsset(src){
 function loadBaseArtwork(treeId){
   if(baseCache.has(treeId))return baseCache.get(treeId);
   const paths=trees[treeId].layers;
-  const promise=Promise.all(rows.map(row=>loadImageAsset(paths[row.name]))).then(images=>{
+  const maskSrc=trees[treeId].rigMasks;
+  const promise=Promise.all([
+    Promise.all(rows.map(row=>loadImageAsset(paths[row.name]))),
+    maskSrc?loadImageAsset(maskSrc):Promise.resolve(null),
+  ]).then(([images,maskImg])=>{
     if(images.some(image=>image.naturalWidth!==sourceW||image.naturalHeight!==sourceH)){
       throw new Error('树冠底图尺寸不一致');
     }
@@ -902,6 +929,7 @@ function loadBaseArtwork(treeId){
     return {
       images,
       textures:uploadCanopyTextures(images),
+      rigMaskTex:maskImg?uploadNearestTexture(maskImg):null,
       hit:sites.hit,
       snowSites:sites,
     };
@@ -928,7 +956,7 @@ function loadWeatherArtwork(treeId,kind){
     }
     const sites=scanCanopyWeather(pieces,sourceW,sourceH,artDepth,(u,v,layer)=>foliageFlex(u,v,layer,legacy,treeId),rain,legacy?5:10);
     return {
-      images:pieces,atlas,wash:rain?sharedWashImage:null,textures:uploadCanopyTextures(pieces),hit:sites.hit,
+      images:pieces,atlas,wash:rain?sharedWashImage:null,textures:uploadCanopyTextures(pieces),snowTex:snow,hit:sites.hit,
       rain:rain?createCanopyWeather($('weather-layer'),sites,legacy):null,
       snow:snow?createCanopySnow($('weather-layer'),sites):null,
     };
@@ -939,7 +967,27 @@ function loadWeatherArtwork(treeId,kind){
 }
 
 function drawCanopyGL(bends,press){
+  if(currentTree==='bamboo'&&bambooRig&&defaultArtwork?.rigMaskTex){
+    const rainFlow=mode==='rain'?continuousRainfallAt(elapsed,plan?.seed||0):0;
+    const rainWet=mode==='rain'?((playing||paused)?(.26+.74*rainFlow):.28):0;
+    const snowCover=mode==='snow'?snowCoverAt(elapsed,plan?.seed||0):0;
+    bambooRig.renderGL(scene,activeArtwork,defaultArtwork,defaultArtwork.rigMaskTex,{
+      bends,press,elapsed,mode,snowCover,rainWet,
+      lightOn:$('light').checked,
+      windFn:plan?.wind?windResponse:null,
+      weatherFn:plan?weatherPressure:null,
+      pointerWindFn:pointerWindAt,
+      intensity,leafAmt:leaf,reduceMotion:reduce.matches,
+    });
+    return;
+  }
   const {x,y,w,h,dpr}=scene, U=gpu.U;
+  gl.useProgram(gpu.program);
+  if(mapleQuadBuf){
+    gl.bindBuffer(gl.ARRAY_BUFFER,mapleQuadBuf);
+    const corner=gl.getAttribLocation(gpu.program,'a_pos');
+    if(corner>=0){gl.enableVertexAttribArray(corner);gl.vertexAttribPointer(corner,2,gl.FLOAT,false,0,0);}
+  }
   gl.clearColor(0,0,0,0);
   gl.clear(gl.COLOR_BUFFER_BIT);
   gl.uniform2f(U.u_size,tree.width,tree.height);
@@ -976,13 +1024,16 @@ function drawCanopyGL(bends,press){
 }
 
 function drawCanopy(bends,press){
+  const isBamboo=currentTree==='bamboo'&&bambooRig&&defaultArtwork?.rigMaskTex;
+  const brushActive=isBamboo?bambooRig.active:brush.painted;
+  const snowShed=isBamboo?bambooRig.hasSnowShed:brush.hasSnowShed;
   const still=bends.every((value,i)=>Math.abs(value-previousBend[i])<.00018);
   const sameArtwork=activeArtwork===previousArtwork;
-  const weatherLive=(mode==='rain'||mode==='snow'||mode==='dusk'||mode==='night')&&(playing||paused||brush.hasSnowShed);
-  if(still&&sameArtwork&&!weatherLive&&!brush.painted&&!previousBrush&&(!gpu||press.every(value=>value<.005)))return;
+  const weatherLive=(mode==='rain'||mode==='snow'||mode==='dusk'||mode==='night')&&(playing||paused||snowShed);
+  if(still&&sameArtwork&&!weatherLive&&!brushActive&&!previousBrush&&(!gpu||press.every(value=>value<.005)))return;
   previousBend=bends;
   previousArtwork=activeArtwork;
-  previousBrush=brush.painted;
+  previousBrush=brushActive;
   if(gpu){drawCanopyGL(bends,press);return;}
   if(!canopy)return;   // WebGL context exists but its program failed: nothing to fall back to
   const {x,y,w,h,width,height,dpr}=scene;
@@ -1111,11 +1162,17 @@ function drawAir(){
   }
   sky.globalAlpha=1;
 }
-function canAnimateBrush(){return brush.active||foregroundLayer.hasBrushLeaves;}
+function canAnimateBrush(){
+  if(currentTree==='bamboo'&&bambooRig)return bambooRig.active||foregroundLayer.hasBrushLeaves;
+  return brush.active||foregroundLayer.hasBrushLeaves;
+}
 function canAnimateAmbient(){
+  const snowActive=currentTree==='bamboo'&&bambooRig
+    ?(Boolean(activeArtwork?.snow?.hasPuffs)||bambooRig.hasSnowShed)
+    :(Boolean(activeArtwork?.snow?.hasPuffs)||brush.hasSnowShed);
   return canAnimateBrush()||
     ((mode==='rain'||mode==='snow'||mode==='dusk'||mode==='night')&&rainWash.hasWakes)||
-    (mode==='snow'&&(Boolean(activeArtwork?.snow?.hasPuffs)||brush.hasSnowShed));
+    (mode==='snow'&&snowActive);
 }
 
 function rainStatusText(){
@@ -1153,13 +1210,16 @@ function paint(){
   stage.dataset.motion=bends.map(v=>v.toFixed(3)).join(',');
   drawCanopy(bends,press);
   foregroundLayer.paint(bends,press,snowCover);
-  lighting.paint(scene,$('light').checked?mode:null,dark,$('foreground').checked,Boolean(live)||brush.active,elapsed);
+  lighting.paint(scene,$('light').checked?mode:null,dark,$('foreground').checked,Boolean(live)||canAnimateBrush(),elapsed);
+  const isBamboo=currentTree==='bamboo'&&bambooRig;
+  const posFn=isBamboo?(site)=>bambooRig.weatherPosition(site,scene):foregroundLayer.weatherPosition;
   activeArtwork.rain?.paint(scene,{
-    mode,elapsed,density,dark,reduced:reduce.matches,position:foregroundLayer.weatherPosition,seed:weatherSeed,
+    mode,elapsed,density,dark,reduced:reduce.matches,position:posFn,seed:weatherSeed,
   });
   activeArtwork.snow?.paint(scene,{
-    mode,elapsed,density,dark,reduced:reduce.matches,position:foregroundLayer.weatherPosition,
-    seed:weatherSeed,cover:snowCover,wind:bends[2],bursts:mode==='snow'?brush.takeSnowBursts():null,playing,
+    mode,elapsed,density,dark,reduced:reduce.matches,position:posFn,
+    seed:weatherSeed,cover:snowCover,wind:bends[2],
+    bursts:mode==='snow'?(isBamboo?bambooRig.takeSnowBursts():brush.takeSnowBursts()):null,playing,
   });
 }
 function showProgress(){
@@ -1229,6 +1289,7 @@ async function start(next){
     overlays.getContext('2d').clearRect(0,0,overlays.width,overlays.height);
     activeArtwork?.snow?.clear();
     brush.clear();
+    bambooRig?.clear();
     rainWash.clearWakes();
     foregroundLayer.clearBrushLeaves();
   }
@@ -1277,6 +1338,7 @@ async function selectTree(treeId){
   const cfg=treeConfigs[treeId];
   useCanopyProgram(treeId);
   brush.setTree(cfg.brushBranches,cfg.freqScale);
+  bambooRig?.clear();
   foregroundLayer.setTree(cfg,trees[treeId].atlas);
   let nextMode=mode;
   if((nextMode==='rainLegacy'||nextMode==='snowLegacy')&&!weatherArt[nextMode]){
@@ -1292,7 +1354,11 @@ function tick(now){
   if(canAnimateBrush()){
     brushAccumulator+=brushLast?Math.min(.06,(now-brushLast)/1000):1/120;
     brushLast=now;
-    while(brushAccumulator>=1/120){brush.step(1/120);brushAccumulator-=1/120;}
+    while(brushAccumulator>=1/120){
+      if(currentTree==='bamboo'&&bambooRig)bambooRig.step(1/120);
+      else brush.step(1/120);
+      brushAccumulator-=1/120;
+    }
   }
   if(!canAnimateBrush()){brushLast=0;brushAccumulator=0;}
   if(playing){
@@ -1300,8 +1366,9 @@ function tick(now){
     if(lastTime)elapsed+=dt;
     lastTime=now;
     if(dt>0)foregroundLayer.stepWind(dt);
-    if(mode==='snow'&&dt>0&&brush.hasSnowShed){
-      brush.stepSnow(dt,.45+continuousSnowfallAt(elapsed,plan?.seed||0));
+    if(mode==='snow'&&dt>0){
+      if(currentTree==='bamboo'&&bambooRig&&bambooRig.hasSnowShed)bambooRig.stepSnow(dt,.45+continuousSnowfallAt(elapsed,plan?.seed||0));
+      else if(brush.hasSnowShed)brush.stepSnow(dt,.45+continuousSnowfallAt(elapsed,plan?.seed||0));
     }
     if(!endlessModes.has(mode)&&elapsed>=duration[mode]){
       elapsed=duration[mode];playing=false;
@@ -1529,7 +1596,47 @@ const foregroundLayer = (() => {
     return {x,y,angle:Math.sin(profile.phase)*.85};
   }
 
+  function bambooLeafTrajectory(start,velocity,profile,leafPhase,airflow){
+    const phase=profile?.phase??leafPhase;
+    const glideFreq=1.25+.35*Math.abs(Math.sin(phase*1.3));
+    const terminal=profile?.terminal??(58+14*Math.abs(Math.cos(phase)));
+    const swayAmp=26+14*Math.abs(Math.sin(phase*.7));
+    let x=start.x, y=start.y, angle=start.angle;
+    let [vx,vy]=velocity;
+    const flight=[[x,y,angle,1]];
+    for(let i=1;i<=Math.ceil(flightTime/airStep);i++){
+      const age=i*airStep;
+      const depth=clamp((y-400)/480);
+      const {force:gust,direction}=airflow(x,y,age,depth);
+      const sway=Math.sin(age*glideFreq+phase);
+      const swayVel=Math.cos(age*glideFreq+phase);
+      // Aerodynamic willow/bamboo slip: smooth sweeping pendulum descent, zero high-freq twitch.
+      const airX=direction*(36+52*gust)+swayAmp*sway;
+      const airY=terminal*(.82+.22*Math.abs(swayVel))-18*gust;
+      vx+=(airX-vx)*Math.min(1,2.6*airStep);
+      vy+=(airY-vy)*Math.min(1,2.2*airStep);
+      x+=vx*airStep;
+      y+=vy*airStep;
+      // Smoothly align blade pitch with gentle glide slope + slow ±0.22 rad pendulum rock.
+      const targetAngle=clamp(Math.atan2(vy,Math.max(18,Math.abs(vx)))*(vx>=0?-.45:.45),.0-.75,.75)+.22*sway;
+      angle+=(targetAngle-angle)*Math.min(1,2.4*airStep);
+      // Gentle slow 3D roll — never squashes flat into a twitching sliver.
+      const fold=.86+.14*Math.cos(age*1.35+phase);
+      flight.push([x,y,angle,fold]);
+    }
+    return flight;
+  }
+
   function makeFlight(wind,n,release,profile){
+    if(currentTree==='bamboo'&&bambooRig){
+      const s=bambooRig.sprays[n.sprayIdx??0];
+      const start=s?{x:s.tipX/sourceW*artworkWidth,y:s.tipY/sourceH*artworkHeight,angle:s.worldAngle}:launchPose(n,release,profile);
+      const vel=s?[s.tipVx*.45,Math.max(10,s.tipVy*.45+12)]:[-18,16];
+      return bambooLeafTrajectory(start,vel,profile,n.phase??(profile?.phase||0),(x,y,age,depth)=>{
+        const time=release+age-depth*.18;
+        return {force:localWind(wind,time,clamp(x/artworkWidth))*clamp(intensity/.64,0,1.4)*(1-.25*depth),direction:-1,time};
+      });
+    }
     const start=launchPose(n,release,profile);
     const before=launchPose(n,release-windStep,profile);
     const velocity=[(start.x-before.x)/windStep,(start.y-before.y)/windStep];
@@ -1608,6 +1715,7 @@ const foregroundLayer = (() => {
   }
 
   function weatherLeafRate(){
+    if(currentTree==='bamboo')return 0;
     if(mode!=='rain'&&mode!=='snow')return 0;
     const seed=plan?.seed||0,factor=leafFactor();
     if(mode==='rain')return factor*.09*continuousRainfallAt(elapsed,seed);
@@ -1615,6 +1723,29 @@ const foregroundLayer = (() => {
   }
 
   function releasePointerLeaf(weight){
+    if(currentTree==='bamboo'&&bambooRig){
+      const bSites=bambooRig.getLiveSites();
+      let mark=random()*weight, site=bSites[bSites.length-1];
+      for(const c of bSites){
+        const w=Math.max(0,pointerWindAt(elapsed-(.06+.09*(1-c.y)),c.x))*leafExposure(c.x,c.y);
+        if((mark-=w)<=0){site=c;break;}
+      }
+      const s=bambooRig.sprays[site.sprayIdx];
+      const profile={phase:s.phase+random()*1.4,sail:.85,terminal:58+12*random(),glide:(random()-.5)*.4,turn:.5,depth:.95,size:.95+.12*random()};
+      const start={x:s.tipX/sourceW*artworkWidth,y:s.tipY/sourceH*artworkHeight,angle:s.worldAngle};
+      const vel=[s.tipVx*.45-18,Math.max(12,s.tipVy*.45+14)];
+      const path=bambooLeafTrajectory(start,vel,profile,profile.phase,(x,y,age,depth)=>{
+        const time=elapsed+age-depth*.16,u=clamp(x/artworkWidth);
+        let force=pointerWindAt(time,u);
+        if(plan?.wind){
+          const local=plan.wind.loopLength?time%plan.wind.loopLength:time;
+          force+=localWind(plan.wind,local,u)*clamp(intensity/.64,0,1.4)*(1-.25*depth);
+        }
+        return {force,direction:-1,time};
+      });
+      gustLeaves.push({path,start:elapsed,site,profile});
+      return;
+    }
     let mark=random()*weight;
     let site=canopySites[canopySites.length-1];
     for(const candidate of canopySites){
@@ -1668,7 +1799,8 @@ const foregroundLayer = (() => {
     }else weatherLeafDebt=0;
     if(!pointerWind.fronts.length)return;
     let weight=0;
-    for(const site of canopySites){
+    const activeSites=(currentTree==='bamboo'&&bambooRig)?bambooRig.getLiveSites():canopySites;
+    for(const site of activeSites){
       const x=site.px/sourceW,y=site.py/sourceH;
       weight+=Math.max(0,pointerWindAt(elapsed-(.07+.10*(1-y)),x))*leafExposure(x,y);
     }
@@ -1773,6 +1905,40 @@ const foregroundLayer = (() => {
     ctx.translate(x,y);
     ctx.scale(scale,scale);
     const wind=plan?.wind;
+    if(currentTree==='bamboo'&&bambooRig){
+      // Original articulated bamboo painting already lives on #tree with full WebGL lighting.
+      // Here we draw ONLY rare, smooth-gliding single bamboo leaves launched from real moving tips.
+      const rel=bambooRig.takeRelease(now);
+      if(rel){
+        const s=bambooRig.sprays[rel.clusterIdx];
+        const lsp=bambooAtlasLeaves[rel.clusterIdx%3===0?'leafRed':rel.clusterIdx%3===1?'leafGold':'leafAmber'];
+        const leafNode={sprite:lsp,sx:.165,sy:.165,phase:s.phase};
+        const sx=s.tipX/sourceW*artworkWidth, sy=s.tipY/sourceH*artworkHeight;
+        const path=bambooLeafTrajectory({x:sx,y:sy,angle:s.worldAngle},[rel.direction*26+s.tipVx*.35,12+s.tipVy*.25],
+          {phase:s.phase,terminal:58,depth:.96,size:1},s.phase,
+          (_x,_y,age)=>({force:.28*Math.exp(-age/1.5),direction:rel.direction,time:age}));
+        brushLeaves.set(leafNode,{path,started:now,attached:false});
+      }
+      for(const [n,flight] of brushLeaves){
+        const age=(now-flight.started)/1000;
+        if(age>=flightTime){brushLeaves.delete(n);continue;}
+        paintFlight(flight.path,n,age,scale);
+      }
+      for(let i=gustLeaves.length-1;i>=0;i--){
+        const flight=gustLeaves[i],age=elapsed-flight.start;
+        if(age>=flightTime){gustLeaves.splice(i,1);continue;}
+        if(age>=0&&showForeground)paintFlight(flight.path,flight.site,age,scale,flight.profile);
+      }
+      if(!wind||!showForeground)return;
+      const bSites=bambooRig.getLiveSites();
+      const leafTime=wind.loopLength?elapsed%wind.loopLength:elapsed;
+      for(const lf of wind.looseLeaves){
+        if(lf.release>leafTime)break;
+        const site=bSites[lf.source%bSites.length];
+        drawFlight(wind,site,lf.release,scale,lf,leafTime);
+      }
+      return;
+    }
     const foreground=mode==='rainLegacy'?legacyRainForeground:renderOrder;
     for (const n of foreground){
       const x=n.x,y=n.y;
@@ -1854,6 +2020,7 @@ $('light').onchange=()=>{if(loaded){previousBend=[NaN,NaN,NaN];paint();}};
 window.addEventListener('resize',resize);
 reduce.addEventListener('change',()=>{
   brush.clear();
+  bambooRig?.clear();
   clearPointerWindState();
   foregroundLayer.clearBrushLeaves();
   if(loaded)paint();
@@ -1863,6 +2030,7 @@ document.addEventListener('visibilitychange',()=>{
     cancelAnimationFrame(request);
     request=0;lastTime=0;brushLast=0;brushAccumulator=0;
     brush.clear();
+    bambooRig?.clear();
     clearPointerWindState();
     rainWash.clearWakes();
     foregroundLayer.clearBrushLeaves();
@@ -1875,13 +2043,15 @@ loadBaseArtwork(currentTree).then(base=>{
   defaultArtwork=base;
   activeArtwork=defaultArtwork;
   window.addEventListener('mousemove',(event)=>{
-    if(reduce.matches||document.hidden||event.buttons){brush.forgetPointer();pointerWindForget();return;}
+    if(reduce.matches||document.hidden||event.buttons){brush.forgetPointer();bambooRig?.forgetPointer();pointerWindForget();return;}
     let awake=pointerWindMove(event.clientX,event.clientY,event.timeStamp);
-    if(brush.move(event.clientX,event.clientY,event.timeStamp,scene,activeArtwork.hit,foregroundLayer.foregroundHit,mode==='snow'))awake=true;
+    if(currentTree==='bamboo'&&bambooRig){
+      if(bambooRig.move(event.clientX,event.clientY,event.timeStamp,scene,mode==='snow'))awake=true;
+    }else if(brush.move(event.clientX,event.clientY,event.timeStamp,scene,activeArtwork.hit,foregroundLayer.foregroundHit,mode==='snow'))awake=true;
     if((mode==='rain'||mode==='snow'||mode==='dusk'||mode==='night')&&rainWash.pointerMove(event.clientX,event.clientY,event.timeStamp,scene))awake=true;
     if(awake)wake();
   },{passive:true});
-  window.addEventListener('blur',()=>{brush.forgetPointer();pointerWindForget();rainWash.clearWakes();});
+  window.addEventListener('blur',()=>{brush.forgetPointer();bambooRig?.forgetPointer();pointerWindForget();rainWash.clearWakes();});
   loaded=true;paint();updateControls();
 }).catch(error=>{
   console.error('树枝素材加载失败',error);
