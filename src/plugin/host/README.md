@@ -34,7 +34,7 @@ export function apply(ctx) {
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/state` | 返回完整状态；`?refresh=1` 强制刷新 |
-| POST | `/api/preferences` | 更新 `follow`、`scene`、`showTree`、`tree`（`maple` / `bamboo`）中的任意字段，不联网 |
+| POST | `/api/preferences` | 更新 `follow`、`scene`、`showTree`、`tree`（`maple` / `bamboo`）、`font`（`default` / `serif` / `kai` / `custom`）、`customFont` 中的任意字段，不联网 |
 | GET | `/api/search?q=…` | 搜索城市，最多返回 8 条，结果会补充可用的中国天气网城市代码 |
 | POST | `/api/city` | 传入 `{ city }` 选择城市，或传入 `{ auto: true }` 重新自动定位 |
 | POST | `/api/location/auto` | 重新按 IP 自动定位 |

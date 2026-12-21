@@ -9,6 +9,7 @@ import { getLocalMinutesOfDay, isValidTimeZone } from './time.js'
 
 export const SCENES = Object.freeze(['clear', 'rain', 'snow', 'dusk', 'night'])
 export const TREES = Object.freeze(['maple', 'bamboo'])
+export const FONTS = Object.freeze(['default', 'serif', 'kai', 'custom'])
 export const WEATHER_KINDS = Object.freeze(['clear', 'rain', 'snow'])
 
 export const DEFAULT_PREFERENCES = Object.freeze({
@@ -16,6 +17,8 @@ export const DEFAULT_PREFERENCES = Object.freeze({
   scene: 'clear',
   showTree: true,
   tree: 'maple',
+  font: 'serif',
+  customFont: '',
 })
 
 const MINUTE = 60_000

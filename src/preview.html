@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN" data-theme="dark" data-font="serif">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>秋枫 · 原版风动与前景</title>
 <link rel="icon" href="data:,">
 <style>
-  :root{color-scheme:dark;--bg:#24252a;--side:#1e1f24;--panel:#292b32;--line:#45464f;--ink:#f0eee9;--muted:#b5b2b2;--accent:#efad80;--active:#483428; font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+  :root{color-scheme:dark;--bg:#24252a;--side:#1e1f24;--panel:#292b32;--line:#45464f;--ink:#f0eee9;--muted:#b5b2b2;--accent:#efad80;--active:#483428;--dsh-tree-font:'Source Han Serif SC','Source Han Serif CN','Noto Serif CJK SC','Songti SC','STSong','SimSun','NSimSun',Georgia,serif; font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif}
   :root[data-theme=light]{color-scheme:light;--bg:#f6f4f1;--side:#eeebe6;--panel:#fffdf9;--line:#cec6bb;--ink:#312923;--muted:#645b56;--accent:#a14125;--active:#f5e3d7}
   :root[data-weather=rain]{--bg:#1f232b;--side:#191d24;--panel:#262b35;--line:#3b4352;--ink:#eef1f5;--muted:#a8b1bf;--accent:#df9f7c;--active:#353b47}
   :root[data-theme=light][data-weather=rain]{--bg:#eef1f4;--side:#e5e9ee;--panel:#f7f9fb;--line:#cad2dc;--ink:#282e36;--muted:#5c6672;--accent:#9e432b;--active:#dfe6ee}
@@ -18,7 +18,11 @@
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);min-height:100svh;display:grid;grid-template-columns:clamp(144px,17vw,214px) minmax(0,1fr);transition:background-color .7s ease,color .5s ease}
   .rail,.console,textarea{transition:background-color .7s ease,border-color .7s ease}
-  button,input,textarea{font:inherit}
+  button,input,textarea,select{font:inherit}
+  select{color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:7px;min-height:32px;padding:0 8px;cursor:pointer}
+  select:hover{border-color:var(--accent)}
+  html[data-font] body,html[data-font] button,html[data-font] input,html[data-font] textarea,html[data-font] select{font-family:var(--dsh-tree-font)!important}
+  html[data-font] :is(code,pre,kbd,samp,tt),html[data-font] :is(code,pre,kbd,samp,tt) *{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace!important}
   button{color:inherit;cursor:pointer;background:transparent;border:1px solid var(--line);border-radius:7px;min-height:44px;padding:0 12px;white-space:nowrap}
   button:hover{border-color:var(--accent)}
   button[aria-pressed=true]{background:var(--active);border-color:var(--accent);color:var(--accent)}
@@ -104,6 +108,7 @@
       <label class="check"><input id="detail" type="checkbox" checked>整体叶动</label><label class="check"><input id="repeat" type="checkbox">间歇重播</label>
       <label class="check" id="light-option" hidden><input id="light" type="checkbox" checked>散射光</label>
       <label class="check"><input id="guide" type="checkbox">显示 20% 边界</label>
+      <label class="range">字体 <select id="font-select" aria-label="界面字体"><option value="default">默认</option><option value="serif" selected>宋体</option><option value="kai">楷体</option></select></label>
     </div>
   </section>
 </main>

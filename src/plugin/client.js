@@ -75,6 +75,13 @@ window.__ModuleLoader__.load({
         'followNote': '按实况天气和当地昼夜自动切景；关闭后可手动选景。',
         'showTree': '显示一棵树',
         'showTreeNote': '仅隐藏树，界面配色不受影响。',
+        'font': '界面字体',
+        'font.default': '默认',
+        'font.serif': '宋体',
+        'font.kai': '楷体',
+        'font.custom': '自定义',
+        'customFontPlaceholder': '输入本机字体名，如 思源宋体',
+        'apply': '应用',
         'city': '城市与天气',
         'searchPlaceholder': '输入城市名',
         'search': '搜索',
@@ -124,6 +131,13 @@ window.__ModuleLoader__.load({
         'followNote': 'Switch scenes automatically from live weather and local daylight. Turn it off to choose a scene yourself.',
         'showTree': 'Show tree',
         'showTreeNote': 'Hides the tree only; interface colors stay the same.',
+        'font': 'Interface font',
+        'font.default': 'Default',
+        'font.serif': 'Serif',
+        'font.kai': 'Kai',
+        'font.custom': 'Custom',
+        'customFontPlaceholder': 'Local font name, e.g. Songti SC',
+        'apply': 'Apply',
         'city': 'City & weather',
         'searchPlaceholder': 'Type a city name',
         'search': 'Search',
@@ -374,6 +388,30 @@ window.__ModuleLoader__.load({
     }
 
     const TREES = ['maple', 'bamboo']
+    const FONTS = ['default', 'serif', 'kai', 'custom']
+    const FONT_STACKS = {
+      serif: "'Source Han Serif SC', 'Source Han Serif CN', 'Noto Serif CJK SC', 'Songti SC', 'STSong', 'SimSun', 'NSimSun', Georgia, serif",
+      kai: "'LXGW WenKai', 'LXGW WenKai Screen', 'Kaiti SC', 'STKaiti', 'KaiTi', 'FangSong', serif",
+    }
+
+    function sanitizeCustomFontName(raw) {
+      if (typeof raw !== 'string') return ''
+      return raw.replace(/[;{}<>\\"'`\u0000-\u001f\u007f]/g, '').trim().slice(0, 80)
+    }
+
+    function resolveFontStack(font, customFont) {
+      if (font === 'serif') return FONT_STACKS.serif
+      if (font === 'kai') return FONT_STACKS.kai
+      if (font === 'custom') {
+        const safe = sanitizeCustomFontName(customFont)
+        return safe ? `"${safe}", ${FONT_STACKS.serif}` : null
+      }
+      return null
+    }
+
+    function fontName(font, t) {
+      return t('font.' + (FONTS.includes(font) ? font : 'serif'))
+    }
 
     function sceneName(scene, t) {
       return t('scene.' + (SCENES.includes(scene) ? scene : 'clear'))
@@ -425,6 +463,18 @@ window.__ModuleLoader__.load({
         }, treeName(tree, t))))
     }
 
+    function FontButtons({ t, value, disabled, onChange }) {
+      return h('div', { className: 'wc-scenes', role: 'group', 'aria-label': t('font') },
+        FONTS.map((font) => h('button', {
+          key: font,
+          type: 'button',
+          className: 'wc-scene' + (value === font ? ' is-active' : ''),
+          'aria-pressed': value === font,
+          disabled: Boolean(disabled),
+          onClick: () => { if (!disabled) onChange(font) },
+        }, fontName(font, t))))
+    }
+
     function SceneButtons({ t, value, disabled, onChange }) {
       return h('div', { className: 'wc-scenes', role: 'group', 'aria-label': t('scene') },
         SCENES.map((scene) => h('button', {
@@ -443,9 +493,14 @@ window.__ModuleLoader__.load({
       const state = snapshot.state
       const busy = Boolean(snapshot.busy)
       const controlsDisabled = !state || busy
-      const preferences = state ? state.preferences : { follow: true, scene: 'clear', showTree: true, tree: 'maple' }
+      const preferences = state ? state.preferences : { follow: true, scene: 'clear', showTree: true, tree: 'maple', font: 'serif', customFont: '' }
       const selectedTree = TREES.includes(preferences.tree) ? preferences.tree : 'maple'
+      const selectedFont = FONTS.includes(preferences.font) ? preferences.font : 'serif'
       const selectedScene = state ? (preferences.follow ? state.resolvedScene : preferences.scene) : 'clear'
+      const [customFontDraft, setCustomFontDraft] = useState(preferences.customFont || '')
+      useEffect(() => {
+        setCustomFontDraft(preferences.customFont || '')
+      }, [preferences.customFont])
       const [query, setQuery] = useState('')
       const [results, setResults] = useState(null)
       const [searching, setSearching] = useState(false)
@@ -601,6 +656,42 @@ window.__ModuleLoader__.load({
               onChange: (next) => { void rt.store.setPreferences({ showTree: next }) },
             }),
           ]),
+          h('div', { className: 'wc-divider' }),
+          h('span', { className: 'wc-label' }, t('font')),
+          h(FontButtons, {
+            t,
+            value: selectedFont,
+            disabled: controlsDisabled,
+            onChange: (font) => { void rt.store.setPreferences({ font }) },
+          }),
+          selectedFont === 'custom' ? h('form', {
+            className: 'wc-search',
+            onSubmit: (event) => {
+              event.preventDefault()
+              if (controlsDisabled) return
+              const next = sanitizeCustomFontName(customFontDraft)
+              setCustomFontDraft(next)
+              void rt.store.setPreferences({ font: 'custom', customFont: next })
+            },
+          }, [
+            h('input', {
+              type: 'text',
+              className: 'wc-input',
+              value: customFontDraft,
+              placeholder: t('customFontPlaceholder'),
+              'aria-label': t('customFontPlaceholder'),
+              autoComplete: 'off',
+              spellCheck: false,
+              maxLength: 80,
+              disabled: controlsDisabled,
+              onChange: (event) => setCustomFontDraft(event.target.value),
+            }),
+            h('button', {
+              type: 'submit',
+              className: 'wc-btn wc-btn-primary',
+              disabled: controlsDisabled,
+            }, t('apply')),
+          ]) : null,
         ]),
         h('div', { className: 'wc-card' }, [
           h('h3', { className: 'wc-label wc-card-title' }, t('city')),
@@ -738,7 +829,7 @@ window.__ModuleLoader__.load({
       const state = snapshot.state
       const busy = Boolean(snapshot.busy)
       const controlsDisabled = !state || busy
-      const preferences = state ? state.preferences : { follow: true, scene: 'clear', showTree: true, tree: 'maple' }
+      const preferences = state ? state.preferences : { follow: true, scene: 'clear', showTree: true, tree: 'maple', font: 'serif', customFont: '' }
       const selectedTree = TREES.includes(preferences.tree) ? preferences.tree : 'maple'
       const selectedScene = state ? (preferences.follow ? state.resolvedScene : preferences.scene) : 'clear'
 
@@ -1239,6 +1330,30 @@ window.__ModuleLoader__.load({
         return { scheme, dark }
       }
 
+      function clearAppearance() {
+        try {
+          delete document.documentElement.dataset.dshTreeFont
+          document.documentElement.style.removeProperty('--dsh-tree-font')
+        } catch (error) { /* the page is unloading */ }
+      }
+
+      function refreshAppearance() {
+        if (disposed) return
+        const snap = store.getSnapshot()
+        const prefs = snap.state && snap.state.preferences
+          ? snap.state.preferences
+          : { font: 'serif', customFont: '' }
+        const font = FONTS.includes(prefs.font) ? prefs.font : 'serif'
+        const stack = resolveFontStack(font, prefs.customFont)
+        if (stack) {
+          document.documentElement.dataset.dshTreeFont = font
+          document.documentElement.style.setProperty('--dsh-tree-font', stack)
+        } else {
+          delete document.documentElement.dataset.dshTreeFont
+          document.documentElement.style.removeProperty('--dsh-tree-font')
+        }
+      }
+
       function refreshTheme() {
         if (disposed) return
         const snap = store.getSnapshot()
@@ -1343,6 +1458,7 @@ window.__ModuleLoader__.load({
       const unsubscribe = store.subscribe(() => {
         if (disposed) return
         refreshTheme()
+        refreshAppearance()
         applyScene()
         scheduleRefresh()
       })
@@ -1350,6 +1466,7 @@ window.__ModuleLoader__.load({
       ctx.effect(() => {
         const owner = String(++styleOwner)
         const styleNode = ensureStyle(owner)
+        refreshAppearance()
         void store.load()
         return () => {
           disposed = true
@@ -1363,6 +1480,7 @@ window.__ModuleLoader__.load({
             try { rt.themeDisposer() } catch (error) { /* best effort */ }
             rt.themeDisposer = null
           }
+          clearAppearance()
           try {
             const scheme = ctx.theme.getTheme().active.colorScheme
             document.body.toggleAttribute('data-ds-dark-theme', scheme === 'dark')

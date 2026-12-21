@@ -2130,6 +2130,20 @@ const foregroundLayer = (() => {
     }};
 })();
 $('foreground').onchange=paint;
+const previewFontStacks={
+  serif:"'Source Han Serif SC', 'Source Han Serif CN', 'Noto Serif CJK SC', 'Songti SC', 'STSong', 'SimSun', 'NSimSun', Georgia, serif",
+  kai:"'LXGW WenKai', 'LXGW WenKai Screen', 'Kaiti SC', 'STKaiti', 'KaiTi', 'FangSong', serif",
+};
+if($('font-select'))$('font-select').onchange=e=>{
+  const v=e.target.value;
+  if(v==='default'){
+    delete document.documentElement.dataset.font;
+    document.documentElement.style.removeProperty('--dsh-tree-font');
+  }else{
+    document.documentElement.dataset.font=v;
+    document.documentElement.style.setProperty('--dsh-tree-font',previewFontStacks[v]||previewFontStacks.serif);
+  }
+};
 $('light').onchange=()=>{if(loaded){previousBend=[NaN,NaN,NaN];paint();}};
 window.addEventListener('resize',resize);
 reduce.addEventListener('change',()=>{

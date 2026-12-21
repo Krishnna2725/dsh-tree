@@ -43,7 +43,7 @@ import {
   toFiniteNumber,
   validCoordinates,
 } from './providers.js'
-import { DEFAULT_PREFERENCES, SCENES, TREES, resolveScene } from './scene.js'
+import { DEFAULT_PREFERENCES, FONTS, SCENES, TREES, resolveScene } from './scene.js'
 import { createStore } from './store.js'
 import { computeSunTimes } from './sun.js'
 import { isValidTimeZone } from './time.js'
@@ -73,6 +73,14 @@ export function locationKey(location) {
  * fall back to the defaults one by one.
  * @param {unknown} raw
  */
+const UNSAFE_FONT_RE = /[;{}<>\\"'`\u0000-\u001f\u007f]/
+const UNSAFE_FONT_GLOBAL_RE = /[;{}<>\\"'`\u0000-\u001f\u007f]/g
+const MAX_CUSTOM_FONT_LENGTH = 80
+
+function sanitizeCustomFont(raw) {
+  return raw.replace(UNSAFE_FONT_GLOBAL_RE, '').trim().slice(0, MAX_CUSTOM_FONT_LENGTH)
+}
+
 export function normalizePreferences(raw) {
   const preferences = { ...DEFAULT_PREFERENCES }
   if (!isPlainObject(raw)) return preferences
@@ -80,10 +88,12 @@ export function normalizePreferences(raw) {
   if (typeof raw.showTree === 'boolean') preferences.showTree = raw.showTree
   if (SCENES.includes(raw.scene)) preferences.scene = raw.scene
   if (TREES.includes(raw.tree)) preferences.tree = raw.tree
+  if (FONTS.includes(raw.font)) preferences.font = raw.font
+  if (typeof raw.customFont === 'string') preferences.customFont = sanitizeCustomFont(raw.customFont)
   return preferences
 }
 
-const PREFERENCE_KEYS = new Set(['follow', 'scene', 'showTree', 'tree'])
+const PREFERENCE_KEYS = new Set(['follow', 'scene', 'showTree', 'tree', 'font', 'customFont'])
 
 /** Strict preferences patch validation for updatePreferences(). */
 export function validatePreferencesPatch(patch) {
@@ -106,6 +116,20 @@ export function validatePreferencesPatch(patch) {
         throw new WeatherServiceError(`无效的树种：${String(value)}`, { status: 400, code: 'invalid_preferences' })
       }
       clean.tree = value
+    } else if (key === 'font') {
+      if (!FONTS.includes(value)) {
+        throw new WeatherServiceError(`无效的字体选项：${String(value)}`, { status: 400, code: 'invalid_preferences' })
+      }
+      clean.font = value
+    } else if (key === 'customFont') {
+      if (typeof value !== 'string') {
+        throw new WeatherServiceError('customFont 必须是字符串', { status: 400, code: 'invalid_preferences' })
+      }
+      const trimmed = value.trim()
+      if (trimmed.length > MAX_CUSTOM_FONT_LENGTH || UNSAFE_FONT_RE.test(trimmed)) {
+        throw new WeatherServiceError('自定义字体名包含不支持的字符或过长', { status: 400, code: 'invalid_preferences' })
+      }
+      clean.customFont = trimmed
     } else {
       if (typeof value !== 'boolean') {
         throw new WeatherServiceError(`${key} 必须是布尔值`, { status: 400, code: 'invalid_preferences' })

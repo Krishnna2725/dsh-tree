@@ -217,7 +217,7 @@ test('GET /api/state returns the live state contract with JSON + no-store header
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff')
     const state = await res.json()
 
-    assert.deepEqual(state.preferences, { follow: true, scene: 'clear', showTree: true, tree: 'maple' })
+    assert.deepEqual(state.preferences, { follow: true, scene: 'clear', showTree: true, tree: 'maple', font: 'serif', customFont: '' })
     assert.deepEqual(state.location, HK_LOCATION)
     assert.deepEqual(state.weather, {
       kind: 'clear',
@@ -313,11 +313,11 @@ test('POST /api/preferences validates strictly, persists, and never triggers ups
     assert.equal(env.upstream.calls.length, 2)
     env.clock.advance(2 * MINUTE)
 
-    const res = await postJson(env.url('/api/preferences'), { follow: false, scene: 'snow', showTree: false, tree: 'bamboo' })
+    const res = await postJson(env.url('/api/preferences'), { follow: false, scene: 'snow', showTree: false, tree: 'bamboo', font: 'custom', customFont: '  Songti SC  ' })
     assert.equal(res.status, 200)
     assert.equal(res.headers.get('cache-control'), 'no-store')
     const state = await res.json()
-    assert.deepEqual(state.preferences, { follow: false, scene: 'snow', showTree: false, tree: 'bamboo' })
+    assert.deepEqual(state.preferences, { follow: false, scene: 'snow', showTree: false, tree: 'bamboo', font: 'custom', customFont: 'Songti SC' })
     assert.equal(state.resolvedScene, 'snow', 'manual scene wins even at midday with clear weather')
     assert.equal(state.weather.label, '晴')
     assert.equal(state.weather.fetchedAt, NOW0)
@@ -325,23 +325,23 @@ test('POST /api/preferences validates strictly, persists, and never triggers ups
     assert.equal(state.nextRefreshAt, NOW0 + 15 * MINUTE)
     assert.equal(env.upstream.calls.length, 2, 'preference changes never hit the network')
     const stateFile = JSON.parse(await readFile(path.join(env.home, 'dsh-tree', 'state.json'), 'utf8'))
-    assert.deepEqual(stateFile.preferences, { follow: false, scene: 'snow', showTree: false, tree: 'bamboo' })
+    assert.deepEqual(stateFile.preferences, { follow: false, scene: 'snow', showTree: false, tree: 'bamboo', font: 'custom', customFont: 'Songti SC' })
 
     // Partial patches merge with what is already stored.
     const partial = await postJson(env.url('/api/preferences'), { scene: 'rain' })
     assert.equal(partial.status, 200)
-    assert.deepEqual((await partial.json()).preferences, { follow: false, scene: 'rain', showTree: false, tree: 'bamboo' })
+    assert.deepEqual((await partial.json()).preferences, { follow: false, scene: 'rain', showTree: false, tree: 'bamboo', font: 'custom', customFont: 'Songti SC' })
 
     const following = await postJson(env.url('/api/preferences'), { follow: true })
     assert.equal(following.status, 200)
     const followingState = await following.json()
-    assert.deepEqual(followingState.preferences, { follow: true, scene: 'rain', showTree: false, tree: 'bamboo' })
+    assert.deepEqual(followingState.preferences, { follow: true, scene: 'rain', showTree: false, tree: 'bamboo', font: 'custom', customFont: 'Songti SC' })
     assert.equal(followingState.resolvedScene, 'clear', 'follow=true derives from sun/weather and ignores the stored manual scene')
 
     // An empty patch is valid and changes nothing.
     const noop = await postJson(env.url('/api/preferences'), {})
     assert.equal(noop.status, 200)
-    assert.deepEqual((await noop.json()).preferences, { follow: true, scene: 'rain', showTree: false, tree: 'bamboo' })
+    assert.deepEqual((await noop.json()).preferences, { follow: true, scene: 'rain', showTree: false, tree: 'bamboo', font: 'custom', customFont: 'Songti SC' })
 
     const persistedBefore = await readFile(path.join(env.home, 'dsh-tree', 'state.json'), 'utf8')
     const invalidJson = [
@@ -358,6 +358,9 @@ test('POST /api/preferences validates strictly, persists, and never triggers ups
       ['{"showTree":null}', 'invalid_preferences'],
       ['{"tree":"pine"}', 'invalid_preferences'],
       ['{"tree":null}', 'invalid_preferences'],
+      ['{"font":"comic"}', 'invalid_preferences'],
+      ['{"customFont":123}', 'invalid_preferences'],
+      ['{"customFont":"Songti; color:red"}', 'invalid_preferences'],
       ['{"extra":true}', 'invalid_preferences'],
       ['{"mode":"clear"}', 'invalid_preferences'],
       ['{"follow":false,"scene":"storm"}', 'invalid_preferences'],
@@ -378,7 +381,7 @@ test('POST /api/preferences validates strictly, persists, and never triggers ups
 
     // Valid preferences persist across a restart and are visible on GET /api/state.
     const restored = await (await fetch(env.url('/api/state'))).json()
-    assert.deepEqual(restored.preferences, { follow: true, scene: 'rain', showTree: false, tree: 'bamboo' })
+    assert.deepEqual(restored.preferences, { follow: true, scene: 'rain', showTree: false, tree: 'bamboo', font: 'custom', customFont: 'Songti SC' })
   } finally {
     await env.close()
   }
@@ -648,7 +651,7 @@ test('request bodies over 16 KiB are rejected with 413 for Content-Length and ch
 
     // The server is still healthy and the accepted patch persisted.
     const state = await (await fetch(env.url('/api/state'))).json()
-    assert.deepEqual(state.preferences, { follow: false, scene: 'night', showTree: true, tree: 'maple' })
+    assert.deepEqual(state.preferences, { follow: false, scene: 'night', showTree: true, tree: 'maple', font: 'serif', customFont: '' })
     assert.equal(state.resolvedScene, 'night')
     assert.equal(env.upstream.calls.length, 2)
   } finally {

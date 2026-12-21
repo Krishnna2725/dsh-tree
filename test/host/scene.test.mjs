@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {
   CLOCK_FALLBACK,
   DEFAULT_PREFERENCES,
+  FONTS,
   SCENES,
   SUNRISE_WINDOW,
   SUNSET_WINDOW,
@@ -20,9 +21,10 @@ const evalAt = (now, extra = {}) =>
   resolveScene({ preferences: { follow: true, scene: 'clear' }, weather: null, sun: SUN, now, timezone: 'Asia/Shanghai', ...extra })
 
 test('default preferences and scene vocabulary are what the state contract promises', () => {
-  assert.deepEqual({ ...DEFAULT_PREFERENCES }, { follow: true, scene: 'clear', showTree: true, tree: 'maple' })
+  assert.deepEqual({ ...DEFAULT_PREFERENCES }, { follow: true, scene: 'clear', showTree: true, tree: 'maple', font: 'serif', customFont: '' })
   assert.deepEqual([...SCENES], ['clear', 'rain', 'snow', 'dusk', 'night'])
   assert.deepEqual([...TREES], ['maple', 'bamboo'])
+  assert.deepEqual([...FONTS], ['default', 'serif', 'kai', 'custom'])
 })
 
 test('follow=false returns exactly preferences.scene regardless of weather, sun or time', () => {
@@ -152,15 +154,15 @@ test('without a valid timezone the clock fallback still returns a scene (host lo
   assert.ok(SCENES.includes(result))
 })
 
-test('showTree and tree have no influence on scene resolution', () => {
+test('showTree, tree, font, and customFont have no influence on scene resolution', () => {
   for (const showTree of [true, false]) {
     for (const tree of TREES) {
       assert.equal(
-        evalAt(SUNSET, { preferences: { follow: true, scene: 'night', showTree, tree }, weather: { kind: 'clear' } }),
+        evalAt(SUNSET, { preferences: { follow: true, scene: 'night', showTree, tree, font: 'kai', customFont: 'Songti SC' }, weather: { kind: 'clear' } }),
         'dusk',
       )
       assert.equal(
-        evalAt(SUNRISE + 2 * 60 * MIN, { preferences: { follow: true, scene: 'night', showTree, tree }, weather: { kind: 'rain' } }),
+        evalAt(SUNRISE + 2 * 60 * MIN, { preferences: { follow: true, scene: 'night', showTree, tree, font: 'custom', customFont: 'KaiTi' }, weather: { kind: 'rain' } }),
         'rain',
       )
     }

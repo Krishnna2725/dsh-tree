@@ -1,6 +1,20 @@
 /* dsh-tree — the canvas stage sits in the shell overlay; only the
    context menu is interactive. Everything is scoped beneath .wc-layer. */
 
+html[data-dsh-tree-font] body,
+html[data-dsh-tree-font] button,
+html[data-dsh-tree-font] input,
+html[data-dsh-tree-font] textarea,
+html[data-dsh-tree-font] select {
+  font-family: var(--dsh-tree-font) !important;
+}
+
+html[data-dsh-tree-font] :is(code, pre, kbd, samp, tt),
+html[data-dsh-tree-font] :is(code, pre, kbd, samp, tt) *,
+html[data-dsh-tree-font] :is(.cm-editor, .cm-scroller, .monaco-editor, [class*="monospace"], [class*="font-mono"]) {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !important;
+}
+
 .wc-layer {
   position: fixed;
   inset: 0;
