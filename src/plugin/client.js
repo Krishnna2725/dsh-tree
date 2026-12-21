@@ -636,14 +636,6 @@ window.__ModuleLoader__.load({
           }),
         ]),
         h('div', { className: 'wc-card' }, [
-          h('span', { className: 'wc-label' }, t('tree')),
-          h(TreeButtons, {
-            t,
-            value: selectedTree,
-            disabled: controlsDisabled,
-            onChange: (tree) => { void rt.store.setPreferences({ tree }) },
-          }),
-          h('div', { className: 'wc-divider' }),
           h('div', { className: 'wc-row' }, [
             h('div', { className: 'wc-row-text' }, [
               h('span', { id: 'wc-show-tree-label', className: 'wc-label' }, t('showTree')),
@@ -918,14 +910,6 @@ window.__ModuleLoader__.load({
           value: selectedScene,
           disabled: controlsDisabled || preferences.follow,
           onChange: changeScene,
-        }),
-        h('div', { className: 'wc-divider' }),
-        h('span', { className: 'wc-label' }, t('tree')),
-        h(TreeButtons, {
-          t,
-          value: selectedTree,
-          disabled: controlsDisabled,
-          onChange: (tree) => { void rt.store.setPreferences({ tree }).then((next) => { if (next) close() }) },
         }),
         h('div', { className: 'wc-divider' }),
         h('div', { className: 'wc-menu-row' }, [

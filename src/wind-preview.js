@@ -1071,7 +1071,7 @@ function drawCanopyGL(bends,press){
       lightOn:$('light').checked,dark,
       windFn:plan?.wind?windResponse:null,
       weatherFn:plan?weatherPressure:null,
-      pointerWindFn:pointerWindAt,
+      pointerWindFn:liveWindAt,
       intensity,leafAmt:leaf,reduceMotion:reduce.matches,
     });
     return;
@@ -1852,7 +1852,7 @@ const foregroundLayer = (() => {
       const bSites=bambooRig.getLiveSites();
       let mark=random()*weight, site=bSites[bSites.length-1];
       for(const c of bSites){
-        const w=Math.max(0,pointerWindAt(elapsed-(.06+.09*(1-c.y)),c.x))*leafExposure(c.x,c.y);
+        const w=Math.max(0,liveWindAt(elapsed-(.06+.09*(1-c.y)),c.x))*leafExposure(c.x,c.y);
         if((mark-=w)<=0){site=c;break;}
       }
       const detached=bambooRig.detachHeroLeaf(performance.now(),site.sprayIdx,site.heroIdx);
@@ -1862,7 +1862,7 @@ const foregroundLayer = (() => {
       const leafSite=detached?{sprite:detached.sprite,sx:detached.sx,sy:detached.sy,kind:'leaf'}:site;
       const path=bambooLeafTrajectory(start,vel,profile,profile.phase,(x,y,age,depth)=>{
         const time=elapsed+age-depth*.16,u=clamp(x/artworkWidth);
-        let force=pointerWindAt(time,u);
+        let force=liveWindAt(time,u);
         if(plan?.wind){
           const local=plan.wind.loopLength?time%plan.wind.loopLength:time;
           force+=localWind(plan.wind,local,u)*clamp(intensity/.64,0,1.4)*(1-.25*depth);
@@ -1905,8 +1905,8 @@ const foregroundLayer = (() => {
       const start={x:detached.x,y:detached.y,angle:detached.angle};
       const velocity=rain?[-6-fall*10,22+random()*8]:[(random()-.5)*8,8+random()*4];
       const airflow=rain
-        ?(x,y,age)=>{const force=(.06+.10*fall)*Math.exp(-age/1.8)+pointerWindAt(elapsed+age,clamp(x/artworkWidth))*.45;return {force,direction:-1,time:elapsed+age};}
-        :(x,y,age)=>{const force=.02*Math.exp(-age/2.2)+pointerWindAt(elapsed+age,clamp(x/artworkWidth))*.32;return {force,direction:-1,time:elapsed+age};};
+        ?(x,y,age)=>{const force=(.06+.10*fall)*Math.exp(-age/1.8)+liveWindAt(elapsed+age,clamp(x/artworkWidth))*.45;return {force,direction:-1,time:elapsed+age};}
+        :(x,y,age)=>{const force=.02*Math.exp(-age/2.2)+liveWindAt(elapsed+age,clamp(x/artworkWidth))*.32;return {force,direction:-1,time:elapsed+age};};
       const leafSite={sprite:detached.sprite,sx:detached.sx,sy:detached.sy,kind:'leaf'};
       gustLeaves.push({path:bambooLeafTrajectory(start,velocity,profile,detached.phase,airflow),start:elapsed,site:leafSite,profile});
       return;
