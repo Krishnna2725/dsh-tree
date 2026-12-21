@@ -39,61 +39,81 @@ const bambooLeafDefs = [
   { id: 3, rect: [894, 308, 298, 308], pivot: [1143.3, 337.3], tip: [937.0, 589.0], stemLen: 325.4, halfW: 30.0 },
 ];
 
-// 16 orderly, node-anchored interactive twigs (4 midground soft + 12 foreground crisp).
+// 23 orderly, node-anchored interactive twigs (7 midground soft + 16 foreground crisp).
 // Every single twig pivot sits squarely on a painted bamboo node of culms.png.
 const bambooTwigPlacements = [
-  // Midground (behind culms: 4 diluted soft twigs bridging depth into the hand-painted mist grove)
-  { name: 'arch_bg_right',       sprig: 3, parent: 'arch',  attach: [1014, 196], scale: 0.90, angle: -0.06, behind: true,  alpha: 0.48 },
-  { name: 'culm_bg_upper',       sprig: 3, parent: 'culm',  attach: [1315, 118], scale: 0.88, angle:  0.24, behind: true,  alpha: 0.62 },
-  { name: 'lower_bg_soft',       sprig: 3, parent: 'lower', attach: [1304, 378], scale: 0.74, angle: -0.18, behind: true,  alpha: 0.52 },
-  { name: 'arch_bg_mid',         sprig: 3, parent: 'arch',  attach: [646, 198],  scale: 0.84, angle: -0.18, behind: true,  alpha: 0.44 },
-  // Foreground (12 crisp articulated twigs forming an orderly, lush bamboo canopy)
-  { name: 'arch_far_left_tip',   sprig: 0, parent: 'arch',  attach: [298, 376],  scale: 0.62, angle:  0.14, behind: false, alpha: 0.96 }, // 4
-  { name: 'arch_left_drop',      sprig: 1, parent: 'arch',  attach: [458, 270],  scale: 0.80, angle: -0.12, behind: false, alpha: 1.00 }, // 5
-  { name: 'arch_mid_left_fill',  sprig: 0, parent: 'arch',  attach: [542, 232],  scale: 0.72, angle: -0.18, behind: false, alpha: 0.96 }, // 6
-  { name: 'arch_crown_up',       sprig: 0, parent: 'arch',  attach: [646, 198],  scale: 0.72, angle:  0.88, behind: false, alpha: 0.95 }, // 7
-  { name: 'arch_mid_hang',       sprig: 2, parent: 'arch',  attach: [736, 188],  scale: 0.86, angle: -0.26, behind: false, alpha: 1.00 }, // 8
-  { name: 'arch_right_crown',    sprig: 5, parent: 'arch',  attach: [996, 186],  scale: 0.82, angle:  0.98, behind: false, alpha: 0.94 }, // 9
-  { name: 'arch_right_accent',   sprig: 4, parent: 'arch',  attach: [1014, 196], scale: 0.72, angle: -0.22, behind: false, alpha: 1.00 }, // 10
-  { name: 'arch_shoulder_crown', sprig: 1, parent: 'arch',  attach: [1180, 248], scale: 0.78, angle:  0.86, behind: false, alpha: 0.94 }, // 11
-  { name: 'culm_junction_spray', sprig: 2, parent: 'culm',  attach: [1378, 168], scale: 0.86, angle:  0.14, behind: false, alpha: 0.96 }, // 12
-  { name: 'lower_mid_fan',       sprig: 1, parent: 'lower', attach: [1212, 412], scale: 0.82, angle:  0.22, behind: false, alpha: 1.00 }, // 13
-  { name: 'lower_mid_accent',    sprig: 4, parent: 'lower', attach: [1144, 470], scale: 0.66, angle: -0.22, behind: false, alpha: 0.98 }, // 14
-  { name: 'lower_tip_pendant',   sprig: 5, parent: 'lower', attach: [1072, 540], scale: 0.80, angle:  0.06, behind: false, alpha: 1.00 }, // 15
+  // Midground (behind culms: 7 soft depth twigs bridging cleanly into the hand-painted mist grove)
+  { name: 'arch_bg_right',       sprig: 3, parent: 'arch',  attach: [1014, 196], scale: 0.90, angle: -0.06, behind: true,  alpha: 0.50 }, // 0
+  { name: 'culm_bg_upper',       sprig: 3, parent: 'culm',  attach: [1315, 118], scale: 0.88, angle:  0.24, behind: true,  alpha: 0.62 }, // 1
+  { name: 'lower_bg_soft',       sprig: 3, parent: 'lower', attach: [1304, 378], scale: 0.74, angle: -0.18, behind: true,  alpha: 0.54 }, // 2
+  { name: 'arch_bg_mid',         sprig: 3, parent: 'arch',  attach: [646, 198],  scale: 0.84, angle: -0.18, behind: true,  alpha: 0.46 }, // 3
+  { name: 'arch_bg_left',        sprig: 3, parent: 'arch',  attach: [410, 294],  scale: 0.74, angle: -0.14, behind: true,  alpha: 0.48 }, // 4
+  { name: 'arch_bg_center',      sprig: 5, parent: 'arch',  attach: [840, 182],  scale: 0.86, angle: -0.16, behind: true,  alpha: 0.48 }, // 5
+  { name: 'lower_bg_mid',        sprig: 3, parent: 'lower', attach: [1180, 440], scale: 0.78, angle: -0.10, behind: true,  alpha: 0.50 }, // 6
+  // Foreground (16 crisp articulated twigs forming a lush, cohesive, orderly bamboo grove)
+  { name: 'arch_far_left_tip',   sprig: 0, parent: 'arch',  attach: [298, 376],  scale: 0.64, angle:  0.14, behind: false, alpha: 0.96 }, // 7
+  { name: 'arch_left_crown',     sprig: 1, parent: 'arch',  attach: [396, 304],  scale: 0.68, angle:  0.56, behind: false, alpha: 0.94 }, // 8
+  { name: 'arch_left_drop',      sprig: 1, parent: 'arch',  attach: [458, 270],  scale: 0.82, angle: -0.12, behind: false, alpha: 1.00 }, // 9
+  { name: 'arch_mid_left_fill',  sprig: 0, parent: 'arch',  attach: [542, 232],  scale: 0.74, angle: -0.18, behind: false, alpha: 0.98 }, // 10
+  { name: 'arch_crown_up',       sprig: 0, parent: 'arch',  attach: [646, 198],  scale: 0.74, angle:  0.88, behind: false, alpha: 0.96 }, // 11
+  { name: 'arch_mid_hang',       sprig: 2, parent: 'arch',  attach: [736, 188],  scale: 0.88, angle: -0.26, behind: false, alpha: 1.00 }, // 12
+  { name: 'arch_center_drop',    sprig: 1, parent: 'arch',  attach: [856, 184],  scale: 0.82, angle: -0.20, behind: false, alpha: 0.98 }, // 13
+  { name: 'arch_right_crown',    sprig: 5, parent: 'arch',  attach: [996, 186],  scale: 0.84, angle:  0.98, behind: false, alpha: 0.95 }, // 14
+  { name: 'arch_right_accent',   sprig: 4, parent: 'arch',  attach: [1014, 196], scale: 0.80, angle: -0.20, behind: false, alpha: 1.00 }, // 15
+  { name: 'arch_right_under',    sprig: 5, parent: 'arch',  attach: [1132, 232], scale: 0.82, angle: -0.14, behind: false, alpha: 0.98 }, // 16
+  { name: 'arch_shoulder_crown', sprig: 1, parent: 'arch',  attach: [1180, 248], scale: 0.78, angle:  0.86, behind: false, alpha: 0.95 }, // 17
+  { name: 'culm_junction_spray', sprig: 2, parent: 'culm',  attach: [1378, 168], scale: 0.86, angle:  0.14, behind: false, alpha: 0.96 }, // 18
+  { name: 'lower_mid_fan',       sprig: 1, parent: 'lower', attach: [1212, 412], scale: 0.84, angle:  0.22, behind: false, alpha: 1.00 }, // 19
+  { name: 'lower_mid_accent',    sprig: 4, parent: 'lower', attach: [1144, 470], scale: 0.74, angle: -0.22, behind: false, alpha: 0.98 }, // 20
+  { name: 'lower_tip_pendant',   sprig: 5, parent: 'lower', attach: [1072, 540], scale: 0.82, angle:  0.06, behind: false, alpha: 1.00 }, // 21
+  { name: 'culm_lower_tuft',     sprig: 0, parent: 'culm',  attach: [1458, 558], scale: 0.60, angle:  0.16, behind: false, alpha: 0.88 }, // 22
 ];
 
+// 21 child sub-clusters distributed across the foreground twig sockets
 const bambooSubPlacements = [
-  { twig: 4,  socket: 1, sub: 0, scale: 0.50, angle:  0.28, alpha: 0.95 },
-  { twig: 5,  socket: 1, sub: 1, scale: 0.54, angle:  0.24, alpha: 1.00 },
-  { twig: 5,  socket: 2, sub: 0, scale: 0.48, angle: -0.22, alpha: 0.92 },
-  { twig: 6,  socket: 1, sub: 0, scale: 0.46, angle:  0.22, alpha: 0.92 },
-  { twig: 7,  socket: 1, sub: 1, scale: 0.46, angle: -0.18, alpha: 0.92 },
-  { twig: 8,  socket: 1, sub: 2, scale: 0.54, angle:  0.22, alpha: 0.96 },
-  { twig: 8,  socket: 2, sub: 3, scale: 0.50, angle: -0.24, alpha: 0.98 },
-  { twig: 10, socket: 1, sub: 3, scale: 0.52, angle:  0.26, alpha: 1.00 },
-  { twig: 11, socket: 1, sub: 1, scale: 0.48, angle: -0.18, alpha: 0.92 },
-  { twig: 13, socket: 1, sub: 0, scale: 0.54, angle:  0.20, alpha: 0.96 },
-  { twig: 14, socket: 1, sub: 3, scale: 0.48, angle:  0.20, alpha: 0.94 },
-  { twig: 15, socket: 1, sub: 2, scale: 0.52, angle: -0.20, alpha: 0.95 },
-  { twig: 15, socket: 2, sub: 1, scale: 0.50, angle:  0.28, alpha: 0.96 },
+  { twig: 7,  socket: 1, sub: 0, scale: 0.54, angle:  0.28, alpha: 0.96 },
+  { twig: 7,  socket: 2, sub: 1, scale: 0.50, angle: -0.20, alpha: 0.94 },
+  { twig: 8,  socket: 1, sub: 0, scale: 0.50, angle: -0.18, alpha: 0.94 },
+  { twig: 9,  socket: 1, sub: 1, scale: 0.58, angle:  0.24, alpha: 1.00 },
+  { twig: 9,  socket: 2, sub: 0, scale: 0.52, angle: -0.22, alpha: 0.94 },
+  { twig: 10, socket: 1, sub: 0, scale: 0.52, angle:  0.22, alpha: 0.94 },
+  { twig: 11, socket: 1, sub: 1, scale: 0.50, angle: -0.18, alpha: 0.94 },
+  { twig: 12, socket: 1, sub: 2, scale: 0.58, angle:  0.22, alpha: 0.98 },
+  { twig: 12, socket: 2, sub: 3, scale: 0.54, angle: -0.24, alpha: 0.98 },
+  { twig: 13, socket: 1, sub: 1, scale: 0.54, angle:  0.20, alpha: 0.96 },
+  { twig: 13, socket: 2, sub: 2, scale: 0.50, angle: -0.20, alpha: 0.94 },
+  { twig: 14, socket: 1, sub: 0, scale: 0.50, angle: -0.16, alpha: 0.94 },
+  { twig: 15, socket: 1, sub: 3, scale: 0.56, angle:  0.26, alpha: 1.00 },
+  { twig: 16, socket: 1, sub: 2, scale: 0.54, angle:  0.20, alpha: 0.96 },
+  { twig: 16, socket: 2, sub: 1, scale: 0.50, angle: -0.18, alpha: 0.94 },
+  { twig: 17, socket: 1, sub: 1, scale: 0.52, angle: -0.18, alpha: 0.94 },
+  { twig: 18, socket: 1, sub: 2, scale: 0.52, angle:  0.18, alpha: 0.96 },
+  { twig: 19, socket: 1, sub: 0, scale: 0.58, angle:  0.20, alpha: 0.98 },
+  { twig: 20, socket: 1, sub: 3, scale: 0.54, angle:  0.20, alpha: 0.96 },
+  { twig: 21, socket: 1, sub: 2, scale: 0.56, angle: -0.20, alpha: 0.96 },
+  { twig: 21, socket: 2, sub: 1, scale: 0.54, angle:  0.28, alpha: 0.96 },
 ];
 
+// 18 detachable hero single slender lance leaves
 const bambooHeroPlacements = [
-  { twig: 4,  la: 0.92, lb:  -6, leaf: 0, scale: 0.36, angle:  0.14 },
-  { twig: 4,  la: 0.72, lb:  22, leaf: 1, scale: 0.34, angle: -0.32 },
-  { twig: 5,  la: 0.94, lb:  -8, leaf: 2, scale: 0.38, angle: -0.10 },
-  { twig: 5,  la: 0.76, lb:  28, leaf: 0, scale: 0.35, angle: -0.28 },
-  { twig: 6,  la: 0.90, lb:   6, leaf: 0, scale: 0.36, angle:  0.10 },
-  { twig: 7,  la: 0.90, lb:  10, leaf: 0, scale: 0.36, angle:  0.12 },
-  { twig: 8,  la: 0.95, lb:  -4, leaf: 2, scale: 0.40, angle: -0.06 },
-  { twig: 8,  la: 0.78, lb:  32, leaf: 1, scale: 0.36, angle: -0.34 },
-  { twig: 9,  la: 0.88, lb: -10, leaf: 1, scale: 0.36, angle:  0.16 },
-  { twig: 10, la: 0.80, lb:  -4, leaf: 3, scale: 0.40, angle:  0.08 },
-  { twig: 12, la: 0.88, lb:  -8, leaf: 2, scale: 0.38, angle:  0.14 },
-  { twig: 13, la: 0.92, lb: -12, leaf: 0, scale: 0.38, angle:  0.18 },
-  { twig: 13, la: 0.76, lb:  26, leaf: 2, scale: 0.36, angle: -0.22 },
-  { twig: 15, la: 0.95, lb:  -6, leaf: 1, scale: 0.40, angle:  0.06 },
-  { twig: 15, la: 0.74, lb:  24, leaf: 0, scale: 0.36, angle: -0.26 },
+  { twig: 7,  la: 0.92, lb:  -6, leaf: 0, scale: 0.36, angle:  0.14 },
+  { twig: 7,  la: 0.72, lb:  22, leaf: 1, scale: 0.34, angle: -0.32 },
+  { twig: 8,  la: 0.88, lb:   8, leaf: 0, scale: 0.35, angle:  0.12 },
+  { twig: 9,  la: 0.94, lb:  -8, leaf: 2, scale: 0.38, angle: -0.10 },
+  { twig: 9,  la: 0.76, lb:  28, leaf: 0, scale: 0.35, angle: -0.28 },
+  { twig: 10, la: 0.90, lb:   6, leaf: 0, scale: 0.36, angle:  0.10 },
+  { twig: 11, la: 0.90, lb:  10, leaf: 0, scale: 0.36, angle:  0.12 },
+  { twig: 12, la: 0.95, lb:  -4, leaf: 2, scale: 0.40, angle: -0.06 },
+  { twig: 12, la: 0.78, lb:  32, leaf: 1, scale: 0.36, angle: -0.34 },
+  { twig: 13, la: 0.92, lb:  -8, leaf: 1, scale: 0.38, angle: -0.10 },
+  { twig: 14, la: 0.88, lb: -10, leaf: 1, scale: 0.36, angle:  0.16 },
+  { twig: 15, la: 0.80, lb:  -4, leaf: 3, scale: 0.40, angle:  0.08 },
+  { twig: 16, la: 0.90, lb:   8, leaf: 2, scale: 0.38, angle: -0.12 },
+  { twig: 18, la: 0.88, lb:  -8, leaf: 2, scale: 0.38, angle:  0.14 },
+  { twig: 19, la: 0.92, lb: -12, leaf: 0, scale: 0.38, angle:  0.18 },
+  { twig: 19, la: 0.76, lb:  26, leaf: 2, scale: 0.36, angle: -0.22 },
+  { twig: 21, la: 0.95, lb:  -6, leaf: 1, scale: 0.40, angle:  0.06 },
+  { twig: 21, la: 0.74, lb:  24, leaf: 0, scale: 0.36, angle: -0.26 },
 ];
 
 // Diluted watercolor grove backdrop is now painted directly in assets/bamboo/mist.png
@@ -301,6 +321,14 @@ void main(){
     vec3 coolSheen = vec3(0.50, 0.72, 0.90) * (0.08 * moonExposure);
     vec3 outRgb = u_isMid > 0.5 ? mix(nightShadow, nightBase * 0.86 + coolSheen * 0.35, u_lightOn) : mix(nightShadow, nightShadow + silverRim + coolSheen, u_lightOn);
     col.rgb = clamp(outRgb, 0.0, 1.0) * col.a;
+  } else if (col.a > 0.01) {
+    // Subtle canopy-wide sunlit tonal coherence: outer-left tips gently catch warm olive light,
+    // right-side culm canopy rests in serene bamboo-jade shadow (one cohesive living plant!).
+    vec3 rgb = col.rgb / col.a;
+    float sunGrad = smoothstep(0.76, 0.12, v_worldUv.x);
+    vec3 warmTip = vec3(min(1.0, rgb.r * 1.07 + 0.025), min(1.0, rgb.g * 1.04 + 0.018), rgb.b * 0.90);
+    vec3 coolShade = vec3(rgb.r * 0.94, rgb.g * 0.99, min(1.0, rgb.b * 1.03 + 0.012));
+    col.rgb = mix(coolShade, warmTip, sunGrad) * col.a;
   }
   gl_FragColor = col * u_alpha;
 }`;
@@ -1434,12 +1462,12 @@ function createBambooRig(gl) {
 
   // Real live drip sites bound directly to lowest-hanging foreground twigs & hero tips!
   function getDripSites() {
-    const dripTwigs = [4, 5, 6, 8, 10, 13, 14, 15];
+    const dripTwigs = [7, 9, 10, 12, 13, 15, 16, 19, 20, 21];
     const tips = dripTwigs.map((idx, i) => {
       const tw = twigs[idx];
-      return { px: tw.tipX, py: tw.tipY, layer: 2, score: 1.5 - i * 0.06, kind: 'twig', idx };
+      return { px: tw.tipX, py: tw.tipY, layer: 2, score: 1.5 - i * 0.05, kind: 'twig', idx };
     });
-    [0, 2, 6, 13].forEach((hi, i) => {
+    [0, 3, 7, 16].forEach((hi, i) => {
       const hl = heroLeaves[hi];
       if (!hl) return;
       tips.push({ px: hl.tipX, py: hl.tipY, layer: 2, score: 1.1 - i * 0.05, kind: 'hero', idx: hi });
