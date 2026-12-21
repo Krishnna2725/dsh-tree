@@ -642,7 +642,7 @@ function createRainWash(canvas) {
   };
 }
 
-function createCanopyWeather(canvas, sites, legacy = false) {
+function createCanopyWeather(canvas, sites, legacy = false, onDripEvent = null) {
   const ctx = canvas.getContext('2d');
   let drawn = false;
   const pots = sites.tips.map((site, i) => {
@@ -658,7 +658,7 @@ function createCanopyWeather(canvas, sites, legacy = false) {
         releases.push(rainTime(supply));
       }
     }
-    return { site, start, capacity, threshold, releases };
+    return { site, start, capacity, threshold, releases, lastCycle: -1 };
   });
 
   // Deterministic near-plane rain threads: each drop has a CONSTANT terminal velocity
@@ -794,21 +794,32 @@ function createCanopyWeather(canvas, sites, legacy = false) {
 
     // 3. Hanging & detaching leaf-tip droplets: active tip count & fullness couple directly to rain volume.
     const count = Math.ceil(pots.length * (.35 + .65 * density));
+    const liveLoads = onDripEvent ? [] : null;
     for (let i = 0; i < count; i++) {
-      const { site, start, capacity, threshold, releases } = pots[i];
-      if (supply <= start) continue;
+      const pot = pots[i];
+      const { site, start, capacity, threshold, releases } = pot;
+      if (supply <= start) { pot.lastCycle = 0; continue; }
       const tipActive = legacy ? 1 : smooth((fall - threshold) / .22);
       if (tipActive < .02) continue;
       const filled = (supply - start) / capacity;
       const cycle = Math.floor(filled);
       const mass = filled - cycle;
+      const dropScale = legacy ? 1 : (.82 + .32 * fall);
+      if (onDripEvent) {
+        if (pot.lastCycle >= 0 && cycle > pot.lastCycle) {
+          onDripEvent({ type: 'release', site, power: dropScale });
+        }
+        pot.lastCycle = cycle;
+        if (mass > .44 && strength > .01) {
+          liveLoads.push({ site, load: clamp((mass - .44) / .56, 0, 1) * tipActive });
+        }
+      }
       let previousRelease = NaN;
       if (legacy) {
         previousRelease = releases.findLast(release => release <= time);
       } else if (cycle >= 1) {
         previousRelease = continuousRainTime(start + cycle * capacity, seed, time);
       }
-      const dropScale = legacy ? 1 : (.82 + .32 * fall);
       if (mass > .44 && strength > .01) {
         const [x, y] = position(site, time, true);
         const radius = Math.cbrt((mass - .44) / .56) * dropScale;
@@ -846,6 +857,7 @@ function createCanopyWeather(canvas, sites, legacy = false) {
       ctx.lineTo(x - vx * .031, y - (2.4 + age * 9.5));
       ctx.stroke();
     }
+    if (onDripEvent) onDripEvent({ type: 'loads', loads: liveLoads });
   }
 
   return { paint };

@@ -85,36 +85,19 @@ const bambooHeroPlacements = [
   { twig: 10, la: 0.74, lb:  24, leaf: 0, scale: 0.36, angle: -0.26 },
 ];
 
-// Non-interactive atmospheric background bamboo grove (reuses sprigs.png & leaves.png — zero extra bytes!).
-// Softened, depth-tinted, and gently swaying behind the sharp interactive foreground twigs.
+// Restrained atmospheric far-background watercolor washes (6 soft inkless silhouettes tucked
+// into the upper-right grove & arch shoulder — true East-Asian "远虚、中淡、近实" perspective,
+// ZERO dark tangled ink stamps behind foreground branches!).
 const bambooBgSprigPlacements = [
-  // Far misty canopy layer (soft depth silhouette)
-  { sprig: 3, attach: [640, 120],  scale: 1.00, angle: -0.10, flip: false, alpha: 0.28, soft: 1.6, depth: 0.25 },
-  { sprig: 5, attach: [960, 40],   scale: 1.10, angle: -0.24, flip: false, alpha: 0.30, soft: 1.6, depth: 0.25 },
-  { sprig: 3, attach: [1180, -20], scale: 1.16, angle:  0.14, flip: false, alpha: 0.34, soft: 1.4, depth: 0.28 },
-  { sprig: 2, attach: [1460, -10], scale: 1.14, angle: -0.08, flip: false, alpha: 0.32, soft: 1.6, depth: 0.24 },
-  { sprig: 1, attach: [1630, 80],  scale: 1.06, angle:  0.22, flip: false, alpha: 0.34, soft: 1.5, depth: 0.26 },
-  { sprig: 3, attach: [1620, 290], scale: 1.00, angle: -0.06, flip: false, alpha: 0.30, soft: 1.6, depth: 0.24 },
-  { sprig: 5, attach: [1340, 160], scale: 1.04, angle:  0.04, flip: true,  alpha: 0.30, soft: 1.4, depth: 0.26 },
-  { sprig: 0, attach: [1260, 320], scale: 0.90, angle: -0.28, flip: false, alpha: 0.26, soft: 1.5, depth: 0.22 },
-  // Mid-background grove layer (fills gaps gracefully behind main arch & culm)
-  { sprig: 3, attach: [500, 250],  scale: 0.78, angle: -0.20, flip: false, alpha: 0.38, soft: 0.9, depth: 0.55 },
-  { sprig: 1, attach: [810, 120],  scale: 0.86, angle:  0.34, flip: true,  alpha: 0.40, soft: 0.9, depth: 0.55 },
-  { sprig: 3, attach: [920, 210],  scale: 0.90, angle: -0.16, flip: false, alpha: 0.44, soft: 0.7, depth: 0.62 },
-  { sprig: 2, attach: [1310, 10],  scale: 0.96, angle:  0.26, flip: false, alpha: 0.46, soft: 0.8, depth: 0.60 },
-  { sprig: 3, attach: [1590, 140], scale: 0.92, angle: -0.14, flip: false, alpha: 0.50, soft: 0.7, depth: 0.65 },
-  { sprig: 5, attach: [1460, 230], scale: 0.92, angle:  0.16, flip: false, alpha: 0.44, soft: 0.7, depth: 0.60 },
-  { sprig: 1, attach: [1260, 460], scale: 0.82, angle: -0.10, flip: false, alpha: 0.38, soft: 0.9, depth: 0.55 },
+  { sprig: 3, attach: [1160, -10], scale: 1.18, angle:  0.14, flip: false, alpha: 0.34, soft: 1.55, depth: 0.28 },
+  { sprig: 3, attach: [1470, -20], scale: 1.22, angle: -0.06, flip: false, alpha: 0.36, soft: 1.70, depth: 0.24 },
+  { sprig: 3, attach: [1630, 120], scale: 1.12, angle:  0.18, flip: false, alpha: 0.34, soft: 1.55, depth: 0.26 },
+  { sprig: 3, attach: [1580, 290], scale: 1.02, angle: -0.08, flip: false, alpha: 0.28, soft: 1.80, depth: 0.22 },
+  { sprig: 3, attach: [980, 140],  scale: 0.96, angle: -0.14, flip: false, alpha: 0.24, soft: 1.70, depth: 0.25 },
+  { sprig: 3, attach: [1340, 210], scale: 0.98, angle:  0.06, flip: true,  alpha: 0.28, soft: 1.70, depth: 0.26 },
 ];
 
-const bambooBgSubPlacements = [
-  { sub: 2, attach: [380, 290],  scale: 0.68, angle:  0.16, alpha: 0.34, soft: 1.0, depth: 0.50 },
-  { sub: 0, attach: [660, 240],  scale: 0.66, angle: -0.12, alpha: 0.32, soft: 1.0, depth: 0.45 },
-  { sub: 2, attach: [1090, 30],  scale: 0.80, angle:  0.34, alpha: 0.42, soft: 0.9, depth: 0.58 },
-  { sub: 3, attach: [1420, 40],  scale: 0.76, angle: -0.18, alpha: 0.40, soft: 0.9, depth: 0.55 },
-  { sub: 1, attach: [1540, 220], scale: 0.74, angle:  0.22, alpha: 0.42, soft: 0.8, depth: 0.60 },
-  { sub: 3, attach: [1170, 340], scale: 0.68, angle: -0.24, alpha: 0.36, soft: 0.9, depth: 0.52 },
-];
+const bambooBgSubPlacements = [];
 
 // Smooth fishing-rod cantilever kinematics for the bare bamboo canes in culms.png.
 // Must match BAMBOO_CULM_VS exactly so twig bases stay 0px locked on flexing bamboo nodes!
@@ -156,6 +139,7 @@ uniform highp float u_time;
 uniform float u_alpha;
 uniform float u_isMist;
 uniform float u_isBg;
+uniform float u_isMid;
 uniform float u_bgSoft;
 uniform float u_dark;
 uniform float u_rain;
@@ -170,54 +154,84 @@ uniform highp float u_seed;
 vec4 sampleSoft(vec2 uv) {
   vec4 c = texture2D(u_tex, uv);
   if (u_bgSoft < 0.05) return c;
-  vec2 stepPx = u_texelStep * (1.8 * u_bgSoft);
+  // Wide velvety wet-on-wet blur for far background washes; gentle defocus for midground.
+  float spread = u_isBg > 0.5 ? (3.6 * u_bgSoft) : (1.5 * u_bgSoft);
+  vec2 stepPx = u_texelStep * spread;
   vec2 u1 = clamp(uv + vec2(stepPx.x, 0.0), u_uvBounds.xy, u_uvBounds.zw);
   vec2 u2 = clamp(uv - vec2(stepPx.x, 0.0), u_uvBounds.xy, u_uvBounds.zw);
   vec2 u3 = clamp(uv + vec2(0.0, stepPx.y), u_uvBounds.xy, u_uvBounds.zw);
   vec2 u4 = clamp(uv - vec2(0.0, stepPx.y), u_uvBounds.xy, u_uvBounds.zw);
-  vec2 u5 = clamp(uv + stepPx * 0.75, u_uvBounds.xy, u_uvBounds.zw);
-  vec2 u6 = clamp(uv - stepPx * 0.75, u_uvBounds.xy, u_uvBounds.zw);
-  return c * 0.28 + (texture2D(u_tex, u1) + texture2D(u_tex, u2) + texture2D(u_tex, u3) + texture2D(u_tex, u4)) * 0.13 + (texture2D(u_tex, u5) + texture2D(u_tex, u6)) * 0.10;
+  vec2 u5 = clamp(uv + stepPx * 0.72, u_uvBounds.xy, u_uvBounds.zw);
+  vec2 u6 = clamp(uv - stepPx * 0.72, u_uvBounds.xy, u_uvBounds.zw);
+  vec2 u7 = clamp(uv + vec2(stepPx.x, -stepPx.y) * 0.72, u_uvBounds.xy, u_uvBounds.zw);
+  vec2 u8 = clamp(uv + vec2(-stepPx.x, stepPx.y) * 0.72, u_uvBounds.xy, u_uvBounds.zw);
+  return c * 0.20 +
+    (texture2D(u_tex, u1) + texture2D(u_tex, u2) + texture2D(u_tex, u3) + texture2D(u_tex, u4)) * 0.12 +
+    (texture2D(u_tex, u5) + texture2D(u_tex, u6) + texture2D(u_tex, u7) + texture2D(u_tex, u8)) * 0.08;
+}
+
+// Monochromatic atmospheric wash color matching each sky & theme so far bamboo
+// never reads as muddy gray/dirty stamps (true East-Asian watercolor "远虚无墨").
+vec3 skyWashPigment() {
+  if (u_dusk > 0.5) {
+    return u_dark > 0.5
+      ? mix(vec3(0.56, 0.37, 0.28), vec3(0.34, 0.26, 0.30), v_worldUv.x)
+      : mix(vec3(0.84, 0.66, 0.56), vec3(0.73, 0.60, 0.56), v_worldUv.x);
+  }
+  if (u_night > 0.5) {
+    return mix(vec3(0.26, 0.36, 0.50), vec3(0.18, 0.26, 0.38), v_worldUv.x);
+  }
+  if (u_snowMode > 0.5) {
+    return u_dark > 0.5 ? vec3(0.34, 0.42, 0.50) : vec3(0.62, 0.70, 0.78);
+  }
+  if (u_rain > 0.05) {
+    return u_dark > 0.5 ? vec3(0.28, 0.36, 0.42) : vec3(0.56, 0.64, 0.70);
+  }
+  return u_dark > 0.5 ? vec3(0.30, 0.40, 0.35) : vec3(0.60, 0.68, 0.62);
 }
 
 void main(){
   vec4 col = sampleSoft(v_uv);
   if (col.a < 0.004) discard;
-  if (u_isBg > 0.5 && u_isMist < 0.5) {
-    // Atmospheric depth fade so background bamboo reads lush & receding on both dark & light themes.
+  // Far background & mist: pure wet-on-wet monochromatic atmospheric watercolor wash (ZERO dark ink veins!)
+  if (u_isBg > 0.5 || u_isMist > 0.5) {
+    float washA = pow(clamp(col.a, 0.0, 1.0), u_isMist > 0.5 ? 0.90 : 0.76);
+    vec3 pigment = skyWashPigment();
+    float modeFade = u_snowMode > 0.5 ? mix(0.95, 0.74, u_snowCover) : (u_dusk > 0.5 ? 0.88 : 1.0);
+    gl_FragColor = vec4(pigment * washA, washA) * u_alpha * modeFade;
+    return;
+  }
+  // Midground behind-culms twigs: soften internal ink contrast & gently blend toward sky pigment ("中淡柔边")
+  if (u_isMid > 0.5) {
     vec3 rgb = col.rgb / col.a;
-    vec3 targetTint = u_dark > 0.5 ? vec3(0.42, 0.55, 0.48) : vec3(0.44, 0.54, 0.46);
-    float lift = u_dark > 0.5 ? 0.52 : 0.26;
-    rgb = mix(rgb, targetTint, lift);
+    vec3 wash = skyWashPigment();
+    float midMix = u_dusk > 0.5 ? (u_dark > 0.5 ? 0.46 : 0.54) : (u_night > 0.5 ? 0.48 : (u_dark > 0.5 ? 0.38 : 0.44));
+    rgb = mix(rgb, wash, midMix);
     col.rgb = rgb * col.a;
   }
   if (u_snowMode > 0.5) {
-    if (u_isMist > 0.5 || u_isBg > 0.5) {
-      // Soft winter frost veil on distant mist & background bamboo — no harsh snow slabs behind foreground.
-      vec3 frostRgb = u_dark > 0.5
-        ? vec3(col.r * 0.96 + 0.04 * col.a, col.g * 1.00 + 0.05 * col.a, min(col.a, col.b * 1.12 + 0.09 * col.a))
-        : vec3(col.r * 0.86, col.g * 0.90, min(col.a, col.b * 1.08 + 0.03 * col.a));
-      col.rgb = frostRgb;
-      col *= u_isMist > 0.5 ? mix(0.95, 0.72, u_snowCover) : mix(0.86, 0.70, u_snowCover);
-    } else {
-      vec4 dryCol = texture2D(u_dryTex, v_uv);
-      vec3 coolDry = vec3(dryCol.r * 0.92, dryCol.g * 0.94, min(dryCol.a, dryCol.b * 1.07 + 0.022 * dryCol.a));
-      float dLum = dot(dryCol.rgb, vec3(0.299, 0.587, 0.114));
-      float sLum = dot(col.rgb, vec3(0.299, 0.587, 0.114));
-      float whiteness = clamp((sLum - dLum) * 2.2 + clamp(col.a - dryCol.a, 0.0, 1.0) * 1.1, 0.0, 1.0);
-      float effCover = clamp(u_snowCover * (1.0 - u_sprayShed * 0.92), 0.0, 1.0);
-      float ridge = smoothstep(0.10, 0.82, whiteness);
-      float isSnow = smoothstep(0.06, 0.24, whiteness);
-      float snowAmt = smoothstep(0.0, 0.95, effCover * (0.72 + 0.44 * ridge)) * smoothstep(0.0, 0.14, effCover);
-      float settle = mix(0.32 + 0.68 * effCover, snowAmt, isSnow);
-      col = mix(vec4(coolDry, dryCol.a), col, settle);
+    vec4 dryCol = texture2D(u_dryTex, v_uv);
+    vec3 coolDry = vec3(dryCol.r * 0.92, dryCol.g * 0.94, min(dryCol.a, dryCol.b * 1.07 + 0.022 * dryCol.a));
+    float dLum = dot(dryCol.rgb, vec3(0.299, 0.587, 0.114));
+    float sLum = dot(col.rgb, vec3(0.299, 0.587, 0.114));
+    float whiteness = clamp((sLum - dLum) * 2.2 + clamp(col.a - dryCol.a, 0.0, 1.0) * 1.1, 0.0, 1.0);
+    float effCover = clamp(u_snowCover * (1.0 - u_sprayShed * 0.92), 0.0, 1.0);
+    float ridge = smoothstep(0.10, 0.82, whiteness);
+    float isSnow = smoothstep(0.06, 0.24, whiteness);
+    float snowAmt = smoothstep(0.0, 0.95, effCover * (0.72 + 0.44 * ridge)) * smoothstep(0.0, 0.14, effCover);
+    float settle = mix(0.32 + 0.68 * effCover, snowAmt, isSnow);
+    vec4 snowCol = mix(vec4(coolDry, dryCol.a), col, settle);
+    if (u_isMid > 0.5) {
+      vec3 mRgb = snowCol.rgb / max(snowCol.a, 1e-4);
+      snowCol.rgb = mix(mRgb, skyWashPigment(), 0.36) * snowCol.a;
     }
+    col = snowCol;
   } else if (u_rain > 0.01 && col.a > 0.015) {
     // Cool wet overcast ink-jade sheen + dynamic sky rim highlights (clamped strictly inside cell!)
     vec3 rgb = col.rgb / col.a;
     vec3 wetRgb = vec3(rgb.r * 0.78, rgb.g * 0.86, min(1.0, rgb.b * 0.96 + 0.02));
-    rgb = mix(rgb, wetRgb, u_rain * ((u_isMist > 0.5 || u_isBg > 0.5) ? 0.30 : 0.42));
-    if (u_isMist < 0.5 && u_isBg < 0.5) {
+    rgb = mix(rgb, wetRgb, u_rain * (u_isMid > 0.5 ? 0.30 : 0.42));
+    if (u_isMid < 0.5) {
       vec2 upUv = clamp(v_uv - vec2(0.0, u_texelStep.y * 3.0), u_uvBounds.xy, u_uvBounds.zw);
       float aboveA = texture2D(u_tex, upUv).a;
       float topRim = clamp(col.a - aboveA, 0.0, 1.0);
@@ -230,30 +244,28 @@ void main(){
   } else if (u_dusk > 0.5 && col.a > 0.01) {
     vec3 rgb = col.rgb / col.a;
     vec2 sunUv = clamp(v_uv + vec2(-u_texelStep.x * 3.5, -u_texelStep.y * 2.0), u_uvBounds.xy, u_uvBounds.zw);
-    float sunEdge = u_isMist > 0.5 ? 0.0 : clamp(col.a - texture2D(u_tex, sunUv).a, 0.0, 1.0);
+    float sunEdge = u_isMid > 0.5 ? 0.0 : clamp(col.a - texture2D(u_tex, sunUv).a, 0.0, 1.0);
     float sunExposure = smoothstep(0.95, 0.08, v_worldUv.x * 0.74 + v_worldUv.y * 0.26);
     float shimmer = 0.55 + 0.45 * sin(u_time * 1.3 + v_worldUv.x * 5.0 + u_seed);
     vec3 shadowTone = vec3(rgb.r * 0.80 + 0.04, rgb.g * 0.72 + 0.01, rgb.b * 0.76 + 0.05);
     vec3 litTone = mix(shadowTone, vec3(min(1.0, rgb.r * 1.18 + 0.06), min(1.0, rgb.g * 0.98 + 0.02), rgb.b * 0.68), sunExposure * 0.78);
     vec3 rimGlow = vec3(1.0, 0.74, 0.40) * (sunEdge * (0.28 + 0.16 * shimmer) + 0.055 * shimmer) * sunExposure;
     vec3 subsurface = vec3(0.94, 0.56, 0.22) * (0.10 * sunExposure * shimmer);
-    vec3 sunTone = u_isBg > 0.5
-      ? mix(vec3(rgb.r * 0.62 + 0.08, rgb.g * 0.48 + 0.03, rgb.b * 0.46 + 0.05), vec3(0.76, 0.48, 0.30), sunExposure * 0.48 * u_lightOn)
+    vec3 sunTone = u_isMid > 0.5
+      ? mix(rgb, skyWashPigment(), 0.22 + 0.20 * u_lightOn * sunExposure)
       : mix(shadowTone, litTone + rimGlow + subsurface, u_lightOn);
     col.rgb = clamp(sunTone, 0.0, 1.0) * col.a;
   } else if (u_night > 0.5 && col.a > 0.01) {
     vec3 rgb = col.rgb / col.a;
     vec2 moonUv = clamp(v_uv + vec2(-u_texelStep.x * 3.5, -u_texelStep.y * 2.5), u_uvBounds.xy, u_uvBounds.zw);
-    float moonEdge = (u_isMist > 0.5 || u_isBg > 0.5) ? 0.0 : clamp(col.a - texture2D(u_tex, moonUv).a, 0.0, 1.0);
+    float moonEdge = u_isMid > 0.5 ? 0.0 : clamp(col.a - texture2D(u_tex, moonUv).a, 0.0, 1.0);
     float moonExposure = smoothstep(0.96, 0.08, v_worldUv.x * 0.68 + v_worldUv.y * 0.40);
     float glint = 0.55 + 0.45 * sin(u_time * 1.0 + v_worldUv.x * 4.5 + u_seed);
-    vec3 nightBase = u_isBg > 0.5
-      ? vec3(rgb.r * 0.36 + 0.06, rgb.g * 0.48 + 0.09, rgb.b * 0.64 + 0.14)
-      : vec3(rgb.r * 0.44 + 0.03, rgb.g * 0.52 + 0.04, rgb.b * 0.68 + 0.09);
+    vec3 nightBase = vec3(rgb.r * 0.44 + 0.03, rgb.g * 0.52 + 0.04, rgb.b * 0.68 + 0.09);
     vec3 nightShadow = mix(nightBase, vec3(0.08, 0.14, 0.24), 0.32 * (1.0 - moonExposure));
     vec3 silverRim = vec3(0.76, 0.88, 0.99) * (moonEdge * (0.32 + 0.20 * glint) + 0.055 * glint) * moonExposure;
     vec3 coolSheen = vec3(0.46, 0.68, 0.86) * (0.06 * moonExposure);
-    vec3 outRgb = u_isBg > 0.5 ? mix(nightShadow, nightBase + coolSheen * 0.7, u_lightOn) : mix(nightShadow, nightShadow + silverRim + coolSheen, u_lightOn);
+    vec3 outRgb = u_isMid > 0.5 ? mix(nightShadow, nightBase + coolSheen * 0.4, u_lightOn) : mix(nightShadow, nightShadow + silverRim + coolSheen, u_lightOn);
     col.rgb = clamp(outRgb, 0.0, 1.0) * col.a;
   }
   gl_FragColor = col * u_alpha;
@@ -449,6 +461,8 @@ function createBambooRig(gl) {
       worldAngle: p.angle,
       flutter: 0.14,
       snowShed: 0,
+      rainLoad: 0,     // 0..1 gathering droplet load at tip
+      snowLoadEq: 0,   // equilibrium downward sag angle from snow + rain droplet load
       liveX: p.attach[0], liveY: p.attach[1],
       tipX: p.attach[0], tipY: p.attach[1],
       tipVx: 0, tipVy: 0,
@@ -475,6 +489,7 @@ function createBambooRig(gl) {
       parentAngle: parent.angle + p.angle,
       flutter: 0.18,
       snowShed: 0,
+      snowLoadEq: 0,
       liveX: parent.liveX, liveY: parent.liveY,
       tipX: parent.tipX, tipY: parent.tipY,
     };
@@ -501,6 +516,8 @@ function createBambooRig(gl) {
       worldAngle: parent.angle + p.angle,
       flutter: 0.22,
       snowShed: 0,
+      rainLoad: 0,
+      snowLoadEq: 0,
       detachedAt: -Infinity, // ms timestamp (performance.now()) when leaf physically detached
       liveX: parent.liveX, liveY: parent.liveY,
       tipX: parent.tipX, tipY: parent.tipY,
@@ -508,11 +525,13 @@ function createBambooRig(gl) {
     };
   });
 
-  // Cane dynamic reaction springs
-  let reactArch = 0, reactArchV = 0;
-  let reactLow = 0, reactLowV = 0;
+  // Cane dynamic reaction springs + live weather load equilibrium (snow sag & elastic shake-off rebound!)
+  let reactArch = 0, reactArchV = 0, snowArchEq = 0;
+  let reactLow = 0, reactLowV = 0, snowLowEq = 0;
   let reactTrunk = 0, reactTrunkV = 0;
   let curArchBend = 0, curLowBend = 0, curTrunkLean = 0;
+  let rainTapDebt = 0;
+  let loadModeSnow = 0;
 
   let active = false;
   let previous = null;
@@ -774,56 +793,181 @@ function createBambooRig(gl) {
     return anyHit;
   }
 
+  // Raindrop impact micro-taps: light organic tapping scaled by rainfall intensity & density.
+  function stepRainImpacts(dt, rainFlow, densityVal) {
+    if (dt <= 0 || rainFlow <= 0.05 || densityVal <= 0.02) return;
+    // Roughly 1.5–5.5 delicate leaf taps/sec across the whole bamboo canopy
+    const rate = (1.2 + 4.4 * rainFlow) * (0.35 + 0.65 * densityVal);
+    rainTapDebt += rate * dt;
+    let guard = 0;
+    while (rainTapDebt >= 1 && guard++ < 4) {
+      rainTapDebt -= 1;
+      const frontTwigs = twigs.filter((t) => !t.behind);
+      const tw = frontTwigs[Math.floor(Math.random() * frontTwigs.length)];
+      if (!tw) continue;
+      // Downward normal sign: pushes leaf lightly DOWN like a raindrop landing on it!
+      const downSign = tw.Ny >= 0 ? 1 : -1;
+      const hitHero = Math.random() < 0.55;
+      const power = (0.45 + 0.55 * Math.random()) * (0.55 + 0.65 * rainFlow);
+      if (hitHero) {
+        const pool = heroLeaves.filter((h) => h.twig === tw.index);
+        if (pool.length) {
+          const hl = pool[Math.floor(Math.random() * pool.length)];
+          const hSign = Math.cos(hl.worldAngle) >= 0 ? 1 : -1;
+          hl.vel = clamp(hl.vel + hSign * power * 1.45, -4.5, 4.5);
+        }
+      }
+      // Gentle crisp twig tap + slight 2nd-mode tip quiver
+      tw.vel = clamp(tw.vel + downSign * power * 0.28, -2.6, 2.6);
+      tw.vel2 = clamp(tw.vel2 - downSign * power * 0.24, -1.45, 1.45);
+      active = true;
+    }
+  }
+
+  // Exact moment a hanging raindrop detaches from a leaf tip -> snap upward cleanly with elastic overshoot!
+  function onRainDropRelease(site, power = 1) {
+    if (!site) return;
+    const p = clamp(power, 0.5, 1.5);
+    if (site.kind === 'hero' && heroLeaves[site.idx]) {
+      const hl = heroLeaves[site.idx];
+      const downSign = Math.cos(hl.worldAngle) >= 0 ? 1 : -1;
+      hl.rainLoad = 0;
+      hl.vel = clamp(hl.vel - downSign * 2.15 * p, -4.5, 4.5);
+      const tw = twigs[hl.twig];
+      if (tw) {
+        const tSign = tw.Ny >= 0 ? 1 : -1;
+        tw.vel = clamp(tw.vel - tSign * 0.52 * p, -2.6, 2.6);
+        tw.vel2 = clamp(tw.vel2 + tSign * 0.36 * p, -1.45, 1.45);
+      }
+      active = true;
+    } else if (site.kind === 'twig' && twigs[site.idx]) {
+      const tw = twigs[site.idx];
+      const tSign = tw.Ny >= 0 ? 1 : -1;
+      tw.rainLoad = 0;
+      // Crisp elastic snap upward when water drop lets go!
+      tw.vel = clamp(tw.vel - tSign * 0.72 * p, -2.6, 2.6);
+      tw.vel2 = clamp(tw.vel2 + tSign * 0.44 * p, -1.45, 1.45);
+      active = true;
+    }
+  }
+
+  function setRainTipLoads(loads) {
+    for (const tw of twigs) tw.rainLoad = 0;
+    for (const hl of heroLeaves) hl.rainLoad = 0;
+    if (!loads) return;
+    for (const item of loads) {
+      if (item.site?.kind === 'twig' && twigs[item.site.idx]) {
+        twigs[item.site.idx].rainLoad = clamp(item.load, 0, 1);
+      } else if (item.site?.kind === 'hero' && heroLeaves[item.site.idx]) {
+        heroLeaves[item.site.idx].rainLoad = clamp(item.load, 0, 1);
+      }
+    }
+  }
+
+  function updateWeatherLoads(snowCover, isRainMode, isSnowMode) {
+    loadModeSnow = isSnowMode ? clamp(snowCover, 0, 1) : 0;
+    if (isSnowMode) {
+      let archLoadSum = 0, archCnt = 0, lowLoadSum = 0, lowCnt = 0;
+      for (const tw of twigs) {
+        const effLoad = loadModeSnow * (1 - tw.snowShed * 0.92);
+        const downSign = tw.Ny >= 0 ? 1 : -1;
+        // Gradual realistic bamboo bow under accumulated snow (up to ~14° on outer flexible twigs!)
+        tw.snowLoadEq = downSign * effLoad * (0.11 + 0.14 * tw.freeX) * (tw.behind ? 0.65 : 1.0);
+        if (tw.parent === 'arch') { archLoadSum += effLoad; archCnt++; }
+        else if (tw.parent === 'lower') { lowLoadSum += effLoad; lowCnt++; }
+      }
+      for (const sb of subs) {
+        const tw = twigs[sb.twig];
+        const effLoad = loadModeSnow * (1 - Math.max(sb.snowShed, tw.snowShed * 0.85) * 0.92);
+        const downSign = Math.cos(sb.parentAngle) >= 0 ? 1 : -1;
+        sb.snowLoadEq = downSign * effLoad * 0.14;
+      }
+      for (const hl of heroLeaves) {
+        const tw = twigs[hl.twig];
+        const effLoad = loadModeSnow * (1 - tw.snowShed * 0.90);
+        const downSign = Math.cos(hl.parentAngle) >= 0 ? 1 : -1;
+        hl.snowLoadEq = downSign * effLoad * 0.16;
+      }
+      // Cane static sag proportional to average snow load (rebounds smoothly when snow is shaken off!)
+      snowArchEq = (archCnt ? archLoadSum / archCnt : 0) * 44;
+      snowLowEq = (lowCnt ? lowLoadSum / lowCnt : 0) * 32;
+    } else if (isRainMode) {
+      for (const tw of twigs) {
+        const downSign = tw.Ny >= 0 ? 1 : -1;
+        // Tiny delicate downward sag as a heavy water drop forms on the leaf tip
+        tw.snowLoadEq = downSign * tw.rainLoad * 0.032;
+      }
+      for (const sb of subs) sb.snowLoadEq = 0;
+      for (const hl of heroLeaves) {
+        const downSign = Math.cos(hl.parentAngle) >= 0 ? 1 : -1;
+        hl.snowLoadEq = downSign * hl.rainLoad * 0.068;
+      }
+      snowArchEq = 0;
+      snowLowEq = 0;
+    } else {
+      for (const tw of twigs) tw.snowLoadEq = 0;
+      for (const sb of subs) sb.snowLoadEq = 0;
+      for (const hl of heroLeaves) hl.snowLoadEq = 0;
+      snowArchEq = 0;
+      snowLowEq = 0;
+    }
+  }
+
   function step(dt) {
     active = false;
-    // Level 1 Cane reaction springs
-    reactArchV -= (reactArch * 2.4 * 2.4 + reactArchV * 2 * 0.78 * 2.4) * dt;
-    reactArch = clamp(reactArch + reactArchV * dt, -9.0, 9.0);
-    if (Math.abs(reactArch) < 0.02 && Math.abs(reactArchV) < 0.1) reactArch = reactArchV = 0;
+    // Level 1 Cane reaction springs (Hooke's law equilibrium shifts with snowArchEq / snowLowEq!)
+    const archDisp = reactArch - snowArchEq;
+    reactArchV -= (archDisp * 2.4 * 2.4 + reactArchV * 2 * 0.72 * 2.4) * dt;
+    reactArch = clamp(reactArch + reactArchV * dt, -14.0, 56.0);
+    if (Math.abs(archDisp) < 0.03 && Math.abs(reactArchV) < 0.1) { reactArch = snowArchEq; reactArchV = 0; }
 
-    reactLowV -= (reactLow * 2.6 * 2.6 + reactLowV * 2 * 0.78 * 2.6) * dt;
-    reactLow = clamp(reactLow + reactLowV * dt, -7.0, 7.0);
-    if (Math.abs(reactLow) < 0.02 && Math.abs(reactLowV) < 0.1) reactLow = reactLowV = 0;
+    const lowDisp = reactLow - snowLowEq;
+    reactLowV -= (lowDisp * 2.6 * 2.6 + reactLowV * 2 * 0.72 * 2.6) * dt;
+    reactLow = clamp(reactLow + reactLowV * dt, -10.0, 42.0);
+    if (Math.abs(lowDisp) < 0.03 && Math.abs(reactLowV) < 0.1) { reactLow = snowLowEq; reactLowV = 0; }
 
     reactTrunkV -= (reactTrunk * 2.0 * 2.0 + reactTrunkV * 2 * 0.82 * 2.0) * dt;
     reactTrunk = clamp(reactTrunk + reactTrunkV * dt, -2.5, 2.5);
     if (Math.abs(reactTrunk) < 0.01 && Math.abs(reactTrunkV) < 0.05) reactTrunk = reactTrunkV = 0;
-    if (reactArch || reactArchV || reactLow || reactLowV || reactTrunk || reactTrunkV) active = true;
+    if (Math.abs(archDisp) > 0.03 || Math.abs(reactArchV) > 0.05 || Math.abs(lowDisp) > 0.03 || Math.abs(reactLowV) > 0.05 || reactTrunk || reactTrunkV) active = true;
 
-    // Level 2 Twigs (record acceleration to drive inertial whip into Level 3!)
+    // Level 2 Twigs (shifting equilibrium naturally creates slow snow sag AND elastic shake-off rebound!)
     for (const tw of twigs) {
       tw.prevVel = tw.vel;
-      tw.vel -= (tw.angleDyn * tw.w1 * tw.w1 + tw.vel * 2 * tw.z1 * tw.w1) * dt;
+      const disp = tw.angleDyn - tw.snowLoadEq;
+      tw.vel -= (disp * tw.w1 * tw.w1 + tw.vel * 2 * tw.z1 * tw.w1) * dt;
       tw.acc = (tw.vel - tw.prevVel) / Math.max(dt, 1e-4);
-      tw.angleDyn = clamp(tw.angleDyn + tw.vel * dt, -0.38, 0.38);
-      if (Math.abs(tw.angleDyn) < 0.0004 && Math.abs(tw.vel) < 0.003) tw.angleDyn = tw.vel = tw.acc = 0;
+      tw.angleDyn = clamp(tw.angleDyn + tw.vel * dt, -0.44, 0.44);
+      if (Math.abs(disp) < 0.0004 && Math.abs(tw.vel) < 0.003) { tw.angleDyn = tw.snowLoadEq; tw.vel = tw.acc = 0; }
 
       tw.vel2 -= (tw.angle2 * tw.w2 * tw.w2 + tw.vel2 * 2 * tw.z2 * tw.w2) * dt;
-      tw.angle2 = clamp(tw.angle2 + tw.vel2 * dt, -0.20, 0.20);
+      tw.angle2 = clamp(tw.angle2 + tw.vel2 * dt, -0.22, 0.22);
       if (Math.abs(tw.angle2) < 0.0004 && Math.abs(tw.vel2) < 0.003) tw.angle2 = tw.vel2 = 0;
 
-      if (tw.angleDyn || tw.vel || tw.angle2 || tw.vel2) active = true;
+      if (Math.abs(tw.angleDyn - tw.snowLoadEq) > 0.0004 || Math.abs(tw.vel) > 0.003 || tw.angle2 || tw.vel2) active = true;
     }
 
-    // Level 3 Child Sub-Clusters (lighter, livelier petiole spring + inertial whip from parent twig!)
+    // Level 3 Child Sub-Clusters
     for (const sb of subs) {
       const tw = twigs[sb.twig];
       const inertia = -tw.acc * 0.20;
-      sb.vel += (inertia - (sb.angleDyn * sb.w * sb.w + sb.vel * 2 * sb.z * sb.w)) * dt;
-      sb.angleDyn = clamp(sb.angleDyn + sb.vel * dt, -0.46, 0.46);
-      if (Math.abs(sb.angleDyn) < 0.0005 && Math.abs(sb.vel) < 0.004) sb.angleDyn = sb.vel = 0;
-      if (sb.angleDyn || sb.vel) active = true;
+      const disp = sb.angleDyn - sb.snowLoadEq;
+      sb.vel += (inertia - (disp * sb.w * sb.w + sb.vel * 2 * sb.z * sb.w)) * dt;
+      sb.angleDyn = clamp(sb.angleDyn + sb.vel * dt, -0.50, 0.50);
+      if (Math.abs(disp) < 0.0005 && Math.abs(sb.vel) < 0.004) { sb.angleDyn = sb.snowLoadEq; sb.vel = 0; }
+      if (Math.abs(sb.angleDyn - sb.snowLoadEq) > 0.0005 || Math.abs(sb.vel) > 0.004) active = true;
     }
 
-    // Level 3 Hero Single Lance Leaves (fastest fluttering response + inertial whip!)
+    // Level 3 Hero Single Lance Leaves
     const nowMs = performance.now();
     for (const hl of heroLeaves) {
       const tw = twigs[hl.twig];
       const inertia = -tw.acc * 0.24;
-      hl.vel += (inertia - (hl.angleDyn * hl.w * hl.w + hl.vel * 2 * hl.z * hl.w)) * dt;
-      hl.angleDyn = clamp(hl.angleDyn + hl.vel * dt, -0.52, 0.52);
-      if (Math.abs(hl.angleDyn) < 0.0005 && Math.abs(hl.vel) < 0.004) hl.angleDyn = hl.vel = 0;
-      if (hl.angleDyn || hl.vel) active = true;
+      const disp = hl.angleDyn - hl.snowLoadEq;
+      hl.vel += (inertia - (disp * hl.w * hl.w + hl.vel * 2 * hl.z * hl.w)) * dt;
+      hl.angleDyn = clamp(hl.angleDyn + hl.vel * dt, -0.56, 0.56);
+      if (Math.abs(disp) < 0.0005 && Math.abs(hl.vel) < 0.004) { hl.angleDyn = hl.snowLoadEq; hl.vel = 0; }
+      if (Math.abs(hl.angleDyn - hl.snowLoadEq) > 0.0005 || Math.abs(hl.vel) > 0.004) active = true;
       if (Number.isFinite(hl.detachedAt)) {
         const ageSec = (nowMs - hl.detachedAt) / 1000;
         if (ageSec >= 5.15 + 2.4) hl.detachedAt = -Infinity;
@@ -894,12 +1038,14 @@ function createBambooRig(gl) {
   }
 
   function clear() {
-    reactArch = reactArchV = reactLow = reactLowV = reactTrunk = reactTrunkV = 0;
+    reactArch = reactArchV = snowArchEq = reactLow = reactLowV = snowLowEq = reactTrunk = reactTrunkV = 0;
+    rainTapDebt = 0;
+    loadModeSnow = 0;
     for (const tw of twigs) {
-      tw.angleDyn = tw.vel = tw.prevVel = tw.acc = tw.angle2 = tw.vel2 = tw.windAngle = tw.snowShed = 0;
+      tw.angleDyn = tw.vel = tw.prevVel = tw.acc = tw.angle2 = tw.vel2 = tw.windAngle = tw.snowShed = tw.rainLoad = tw.snowLoadEq = 0;
     }
-    for (const sb of subs) { sb.angleDyn = sb.vel = sb.windAngle = sb.snowShed = 0; }
-    for (const hl of heroLeaves) { hl.angleDyn = hl.vel = hl.windAngle = hl.snowShed = 0; hl.detachedAt = -Infinity; }
+    for (const sb of subs) { sb.angleDyn = sb.vel = sb.windAngle = sb.snowShed = sb.snowLoadEq = 0; }
+    for (const hl of heroLeaves) { hl.angleDyn = hl.vel = hl.windAngle = hl.snowShed = hl.rainLoad = hl.snowLoadEq = 0; hl.detachedAt = -Infinity; }
     snowBursts.length = 0;
     previous = queuedRelease = null;
     swipeWork = 0;
@@ -930,7 +1076,7 @@ function createBambooRig(gl) {
     };
     const fsU = [
       'u_rect', 'u_size', 'u_tex', 'u_dryTex', 'u_uvBounds', 'u_texelStep',
-      'u_time', 'u_alpha', 'u_isMist', 'u_isBg', 'u_bgSoft', 'u_dark',
+      'u_time', 'u_alpha', 'u_isMist', 'u_isBg', 'u_isMid', 'u_bgSoft', 'u_dark',
       'u_rain', 'u_snowMode', 'u_snowCover',
       'u_sprayShed', 'u_dusk', 'u_night', 'u_lightOn', 'u_seed',
     ];
@@ -982,6 +1128,7 @@ function createBambooRig(gl) {
     gl.uniform1f(U.u_time, elapsed);
     gl.uniform1f(U.u_dark, darkFlag);
     gl.uniform1f(U.u_isBg, 0);
+    gl.uniform1f(U.u_isMid, 0);
     gl.uniform1f(U.u_bgSoft, 0);
     gl.uniform1f(U.u_rain, rainWet);
     gl.uniform1f(U.u_snowMode, snowMode);
@@ -1003,6 +1150,8 @@ function createBambooRig(gl) {
     gl.uniform2f(U.u_srcSize, bambooSourceW, bambooSourceH);
     gl.uniform2f(U.u_atlasSize, bambooSprigsW, bambooSprigsH);
     gl.uniform1f(U.u_isMist, 0);
+    gl.uniform1f(U.u_isMid, behindFlag ? 1 : 0);
+    gl.uniform1f(U.u_bgSoft, behindFlag ? 0.65 : 0);
     gl.uniform1f(U.u_flipX, 0);
     for (const tw of twigs) {
       if (tw.behind !== behindFlag) continue;
@@ -1020,7 +1169,7 @@ function createBambooRig(gl) {
       gl.uniform1f(U.u_angle2, tw.angle2);
       gl.uniform1f(U.u_vel, tw.vel);
       gl.uniform1f(U.u_flutter, tw.flutter);
-      gl.uniform1f(U.u_alpha, tw.alpha);
+      gl.uniform1f(U.u_alpha, behindFlag ? tw.alpha * 0.85 : tw.alpha);
       gl.uniform1f(U.u_sprayShed, tw.snowShed);
       gl.uniform1f(U.u_seed, tw.phase);
       gl.drawArrays(gl.TRIANGLES, 0, G.sprigGrid.count);
@@ -1120,6 +1269,9 @@ function createBambooRig(gl) {
     curLowBend = (bends[1] * 205 + (wArch + pArch) * 14 * intensity + droop * 0.65) * weight + reactLow;
     curTrunkLean = (-bends[2] * 18) * weight + reactTrunk;
 
+    const snowMode = Number(mode === 'snow' && Boolean(artwork.snowTex));
+    const rainMode = mode === 'rain';
+    updateWeatherLoads(snowCover, rainMode, Boolean(snowMode));
     updateHierarchy(elapsed, windFn, weatherFn, pointerWindFn, intensity, leafAmt, reduceMotion);
 
     gl.clearColor(0, 0, 0, 0);
@@ -1127,7 +1279,6 @@ function createBambooRig(gl) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
-    const snowMode = Number(mode === 'snow' && Boolean(artwork.snowTex));
     const duskMode = Number(mode === 'dusk');
     const nightMode = Number(mode === 'night');
     const lightFlag = Number(lightOn);
@@ -1155,6 +1306,7 @@ function createBambooRig(gl) {
       gl.uniform1f(U.u_alpha, 1.0);
       gl.uniform1f(U.u_isMist, 1);
       gl.uniform1f(U.u_isBg, 1);
+      gl.uniform1f(U.u_bgSoft, 1.0);
       gl.uniform1f(U.u_sprayShed, 0);
       gl.uniform1f(U.u_seed, 0);
       gl.drawArrays(gl.TRIANGLES, 0, G.mistGrid.count);
@@ -1320,7 +1472,8 @@ function createBambooRig(gl) {
     getLiveSites,
     getDripSites,
     detachHeroLeaf,
-    move, step, stepSnow, takeSnowBursts, takeRelease, clear,
+    move, step, stepSnow, stepRainImpacts, setRainTipLoads, onRainDropRelease, updateWeatherLoads,
+    takeSnowBursts, takeRelease, clear,
     renderGL, weatherPosition,
     evalTwigLocal,
     forgetPointer() { previous = null; },

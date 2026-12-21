@@ -952,12 +952,16 @@ function loadWeatherArtwork(treeId,kind){
   if(paths.shaderOnly){
     const promise=loadBaseArtwork(treeId).then(base=>{
       const sites=bambooRig?bambooRig.getDripSites():base.snowSites;
+      const dripCb=bambooRig?(ev)=>{
+        if(ev.type==='release')bambooRig.onRainDropRelease(ev.site,ev.power);
+        else if(ev.type==='loads')bambooRig.setRainTipLoads(ev.loads);
+      }:null;
       return {
         ...base,
         atlas:null,
         wash:rain?sharedWashImage:null,
         snowTex:false,
-        rain:rain?createCanopyWeather($('weather-layer'),sites,false):null,
+        rain:rain?createCanopyWeather($('weather-layer'),sites,false,dripCb):null,
         snow:null,
       };
     });
@@ -1417,16 +1421,20 @@ function wake(){
 }
 function tick(now){
   request=0;
-  if(canAnimateBrush()){
+  const bambooWeatherLive=currentTree==='bamboo'&&bambooRig&&(mode==='rain'||mode==='snow')&&playing;
+  if(canAnimateBrush()||bambooWeatherLive){
     brushAccumulator+=brushLast?Math.min(.06,(now-brushLast)/1000):1/120;
     brushLast=now;
     while(brushAccumulator>=1/120){
-      if(currentTree==='bamboo'&&bambooRig)bambooRig.step(1/120);
-      else brush.step(1/120);
+      if(currentTree==='bamboo'&&bambooRig){
+        if(mode==='rain'&&playing)bambooRig.stepRainImpacts(1/120,continuousRainfallAt(elapsed,plan?.seed||0),density);
+        if(mode==='snow')bambooRig.updateWeatherLoads(snowCoverAt(elapsed,plan?.seed||0),false,true);
+        bambooRig.step(1/120);
+      }else brush.step(1/120);
       brushAccumulator-=1/120;
     }
   }
-  if(!canAnimateBrush()){brushLast=0;brushAccumulator=0;}
+  if(!canAnimateBrush()&&!bambooWeatherLive){brushLast=0;brushAccumulator=0;}
   if(playing){
     const dt=lastTime?Math.min(.05,(now-lastTime)/1000):0;
     if(lastTime)elapsed+=dt;
