@@ -85,6 +85,37 @@ const bambooHeroPlacements = [
   { twig: 10, la: 0.74, lb:  24, leaf: 0, scale: 0.36, angle: -0.26 },
 ];
 
+// Non-interactive atmospheric background bamboo grove (reuses sprigs.png & leaves.png — zero extra bytes!).
+// Softened, depth-tinted, and gently swaying behind the sharp interactive foreground twigs.
+const bambooBgSprigPlacements = [
+  // Far misty canopy layer (soft depth silhouette)
+  { sprig: 3, attach: [640, 120],  scale: 1.00, angle: -0.10, flip: false, alpha: 0.28, soft: 1.6, depth: 0.25 },
+  { sprig: 5, attach: [960, 40],   scale: 1.10, angle: -0.24, flip: false, alpha: 0.30, soft: 1.6, depth: 0.25 },
+  { sprig: 3, attach: [1180, -20], scale: 1.16, angle:  0.14, flip: false, alpha: 0.34, soft: 1.4, depth: 0.28 },
+  { sprig: 2, attach: [1460, -10], scale: 1.14, angle: -0.08, flip: false, alpha: 0.32, soft: 1.6, depth: 0.24 },
+  { sprig: 1, attach: [1630, 80],  scale: 1.06, angle:  0.22, flip: false, alpha: 0.34, soft: 1.5, depth: 0.26 },
+  { sprig: 3, attach: [1620, 290], scale: 1.00, angle: -0.06, flip: false, alpha: 0.30, soft: 1.6, depth: 0.24 },
+  { sprig: 5, attach: [1340, 160], scale: 1.04, angle:  0.04, flip: true,  alpha: 0.30, soft: 1.4, depth: 0.26 },
+  { sprig: 0, attach: [1260, 320], scale: 0.90, angle: -0.28, flip: false, alpha: 0.26, soft: 1.5, depth: 0.22 },
+  // Mid-background grove layer (fills gaps gracefully behind main arch & culm)
+  { sprig: 3, attach: [500, 250],  scale: 0.78, angle: -0.20, flip: false, alpha: 0.38, soft: 0.9, depth: 0.55 },
+  { sprig: 1, attach: [810, 120],  scale: 0.86, angle:  0.34, flip: true,  alpha: 0.40, soft: 0.9, depth: 0.55 },
+  { sprig: 3, attach: [920, 210],  scale: 0.90, angle: -0.16, flip: false, alpha: 0.44, soft: 0.7, depth: 0.62 },
+  { sprig: 2, attach: [1310, 10],  scale: 0.96, angle:  0.26, flip: false, alpha: 0.46, soft: 0.8, depth: 0.60 },
+  { sprig: 3, attach: [1590, 140], scale: 0.92, angle: -0.14, flip: false, alpha: 0.50, soft: 0.7, depth: 0.65 },
+  { sprig: 5, attach: [1460, 230], scale: 0.92, angle:  0.16, flip: false, alpha: 0.44, soft: 0.7, depth: 0.60 },
+  { sprig: 1, attach: [1260, 460], scale: 0.82, angle: -0.10, flip: false, alpha: 0.38, soft: 0.9, depth: 0.55 },
+];
+
+const bambooBgSubPlacements = [
+  { sub: 2, attach: [380, 290],  scale: 0.68, angle:  0.16, alpha: 0.34, soft: 1.0, depth: 0.50 },
+  { sub: 0, attach: [660, 240],  scale: 0.66, angle: -0.12, alpha: 0.32, soft: 1.0, depth: 0.45 },
+  { sub: 2, attach: [1090, 30],  scale: 0.80, angle:  0.34, alpha: 0.42, soft: 0.9, depth: 0.58 },
+  { sub: 3, attach: [1420, 40],  scale: 0.76, angle: -0.18, alpha: 0.40, soft: 0.9, depth: 0.55 },
+  { sub: 1, attach: [1540, 220], scale: 0.74, angle:  0.22, alpha: 0.42, soft: 0.8, depth: 0.60 },
+  { sub: 3, attach: [1170, 340], scale: 0.68, angle: -0.24, alpha: 0.36, soft: 0.9, depth: 0.52 },
+];
+
 // Smooth fishing-rod cantilever kinematics for the bare bamboo canes in culms.png.
 // Must match BAMBOO_CULM_VS exactly so twig bases stay 0px locked on flexing bamboo nodes!
 function evalCaneDisp(x, y, archBend, lowBend, trunkLean) {
@@ -124,6 +155,9 @@ uniform vec2 u_texelStep;     // 1/texW, 1/texH
 uniform highp float u_time;
 uniform float u_alpha;
 uniform float u_isMist;
+uniform float u_isBg;
+uniform float u_bgSoft;
+uniform float u_dark;
 uniform float u_rain;
 uniform float u_snowMode;
 uniform float u_snowCover;
@@ -133,14 +167,38 @@ uniform float u_night;
 uniform float u_lightOn;
 uniform highp float u_seed;
 
+vec4 sampleSoft(vec2 uv) {
+  vec4 c = texture2D(u_tex, uv);
+  if (u_bgSoft < 0.05) return c;
+  vec2 stepPx = u_texelStep * (1.8 * u_bgSoft);
+  vec2 u1 = clamp(uv + vec2(stepPx.x, 0.0), u_uvBounds.xy, u_uvBounds.zw);
+  vec2 u2 = clamp(uv - vec2(stepPx.x, 0.0), u_uvBounds.xy, u_uvBounds.zw);
+  vec2 u3 = clamp(uv + vec2(0.0, stepPx.y), u_uvBounds.xy, u_uvBounds.zw);
+  vec2 u4 = clamp(uv - vec2(0.0, stepPx.y), u_uvBounds.xy, u_uvBounds.zw);
+  vec2 u5 = clamp(uv + stepPx * 0.75, u_uvBounds.xy, u_uvBounds.zw);
+  vec2 u6 = clamp(uv - stepPx * 0.75, u_uvBounds.xy, u_uvBounds.zw);
+  return c * 0.28 + (texture2D(u_tex, u1) + texture2D(u_tex, u2) + texture2D(u_tex, u3) + texture2D(u_tex, u4)) * 0.13 + (texture2D(u_tex, u5) + texture2D(u_tex, u6)) * 0.10;
+}
+
 void main(){
-  vec4 col = texture2D(u_tex, v_uv);
+  vec4 col = sampleSoft(v_uv);
   if (col.a < 0.004) discard;
+  if (u_isBg > 0.5 && u_isMist < 0.5) {
+    // Atmospheric depth fade so background bamboo reads lush & receding on both dark & light themes.
+    vec3 rgb = col.rgb / col.a;
+    vec3 targetTint = u_dark > 0.5 ? vec3(0.42, 0.55, 0.48) : vec3(0.44, 0.54, 0.46);
+    float lift = u_dark > 0.5 ? 0.52 : 0.26;
+    rgb = mix(rgb, targetTint, lift);
+    col.rgb = rgb * col.a;
+  }
   if (u_snowMode > 0.5) {
-    if (u_isMist > 0.5) {
-      // Soft winter frost veil on distant mist wash — no snow lumps.
-      col.rgb = vec3(col.r * 0.86, col.g * 0.90, min(col.a, col.b * 1.08 + 0.025 * col.a));
-      col *= mix(0.85, 0.65, u_snowCover);
+    if (u_isMist > 0.5 || u_isBg > 0.5) {
+      // Soft winter frost veil on distant mist & background bamboo — no harsh snow slabs behind foreground.
+      vec3 frostRgb = u_dark > 0.5
+        ? vec3(col.r * 0.96 + 0.04 * col.a, col.g * 1.00 + 0.05 * col.a, min(col.a, col.b * 1.12 + 0.09 * col.a))
+        : vec3(col.r * 0.86, col.g * 0.90, min(col.a, col.b * 1.08 + 0.03 * col.a));
+      col.rgb = frostRgb;
+      col *= u_isMist > 0.5 ? mix(0.95, 0.72, u_snowCover) : mix(0.86, 0.70, u_snowCover);
     } else {
       vec4 dryCol = texture2D(u_dryTex, v_uv);
       vec3 coolDry = vec3(dryCol.r * 0.92, dryCol.g * 0.94, min(dryCol.a, dryCol.b * 1.07 + 0.022 * dryCol.a));
@@ -158,8 +216,8 @@ void main(){
     // Cool wet overcast ink-jade sheen + dynamic sky rim highlights (clamped strictly inside cell!)
     vec3 rgb = col.rgb / col.a;
     vec3 wetRgb = vec3(rgb.r * 0.78, rgb.g * 0.86, min(1.0, rgb.b * 0.96 + 0.02));
-    rgb = mix(rgb, wetRgb, u_rain * (u_isMist > 0.5 ? 0.30 : 0.42));
-    if (u_isMist < 0.5) {
+    rgb = mix(rgb, wetRgb, u_rain * ((u_isMist > 0.5 || u_isBg > 0.5) ? 0.30 : 0.42));
+    if (u_isMist < 0.5 && u_isBg < 0.5) {
       vec2 upUv = clamp(v_uv - vec2(0.0, u_texelStep.y * 3.0), u_uvBounds.xy, u_uvBounds.zw);
       float aboveA = texture2D(u_tex, upUv).a;
       float topRim = clamp(col.a - aboveA, 0.0, 1.0);
@@ -179,19 +237,23 @@ void main(){
     vec3 litTone = mix(shadowTone, vec3(min(1.0, rgb.r * 1.18 + 0.06), min(1.0, rgb.g * 0.98 + 0.02), rgb.b * 0.68), sunExposure * 0.78);
     vec3 rimGlow = vec3(1.0, 0.74, 0.40) * (sunEdge * (0.28 + 0.16 * shimmer) + 0.055 * shimmer) * sunExposure;
     vec3 subsurface = vec3(0.94, 0.56, 0.22) * (0.10 * sunExposure * shimmer);
-    vec3 outRgb = mix(shadowTone, litTone + rimGlow + subsurface, u_lightOn);
-    col.rgb = clamp(outRgb, 0.0, 1.0) * col.a;
+    vec3 sunTone = u_isBg > 0.5
+      ? mix(vec3(rgb.r * 0.62 + 0.08, rgb.g * 0.48 + 0.03, rgb.b * 0.46 + 0.05), vec3(0.76, 0.48, 0.30), sunExposure * 0.48 * u_lightOn)
+      : mix(shadowTone, litTone + rimGlow + subsurface, u_lightOn);
+    col.rgb = clamp(sunTone, 0.0, 1.0) * col.a;
   } else if (u_night > 0.5 && col.a > 0.01) {
     vec3 rgb = col.rgb / col.a;
     vec2 moonUv = clamp(v_uv + vec2(-u_texelStep.x * 3.5, -u_texelStep.y * 2.5), u_uvBounds.xy, u_uvBounds.zw);
-    float moonEdge = u_isMist > 0.5 ? 0.0 : clamp(col.a - texture2D(u_tex, moonUv).a, 0.0, 1.0);
+    float moonEdge = (u_isMist > 0.5 || u_isBg > 0.5) ? 0.0 : clamp(col.a - texture2D(u_tex, moonUv).a, 0.0, 1.0);
     float moonExposure = smoothstep(0.96, 0.08, v_worldUv.x * 0.68 + v_worldUv.y * 0.40);
     float glint = 0.55 + 0.45 * sin(u_time * 1.0 + v_worldUv.x * 4.5 + u_seed);
-    vec3 nightBase = vec3(rgb.r * 0.44 + 0.03, rgb.g * 0.52 + 0.04, rgb.b * 0.68 + 0.09);
+    vec3 nightBase = u_isBg > 0.5
+      ? vec3(rgb.r * 0.36 + 0.06, rgb.g * 0.48 + 0.09, rgb.b * 0.64 + 0.14)
+      : vec3(rgb.r * 0.44 + 0.03, rgb.g * 0.52 + 0.04, rgb.b * 0.68 + 0.09);
     vec3 nightShadow = mix(nightBase, vec3(0.08, 0.14, 0.24), 0.32 * (1.0 - moonExposure));
     vec3 silverRim = vec3(0.76, 0.88, 0.99) * (moonEdge * (0.32 + 0.20 * glint) + 0.055 * glint) * moonExposure;
     vec3 coolSheen = vec3(0.46, 0.68, 0.86) * (0.06 * moonExposure);
-    vec3 outRgb = mix(nightShadow, nightShadow + silverRim + coolSheen, u_lightOn);
+    vec3 outRgb = u_isBg > 0.5 ? mix(nightShadow, nightBase + coolSheen * 0.7, u_lightOn) : mix(nightShadow, nightShadow + silverRim + coolSheen, u_lightOn);
     col.rgb = clamp(outRgb, 0.0, 1.0) * col.a;
   }
   gl_FragColor = col * u_alpha;
@@ -260,6 +322,7 @@ uniform vec2 u_stemDir;       // unit tangent T in atlas space (pivot -> tip)
 uniform float u_stemLen;
 uniform float u_halfW;
 uniform float u_scale;
+uniform float u_flipX;
 uniform float u_parentAngle;  // rest angle + cane slope delta (rad)
 uniform float u_angle;        // fundamental cantilever tip slope (rad)
 uniform float u_angle2;       // 2nd-mode inertia follow-through slope (rad)
@@ -292,6 +355,7 @@ void main(){
   ) * pow(r, 1.2) * (0.32 + 0.68 * s);
   float localAng = alpha + clamp(dragLag + fanWave, -0.28, 0.28);
   vec2 localOut = (T * (xc - b * sin(localAng)) + N * (yc + b * cos(localAng))) * u_scale;
+  if (u_flipX > 0.5) localOut.x = -localOut.x;
   float cp = cos(u_parentAngle), sp = sin(u_parentAngle);
   vec2 worldSrc = u_attach + vec2(cp * localOut.x - sp * localOut.y, sp * localOut.x + cp * localOut.y);
   v_worldUv = clamp(worldSrc / u_srcSize, 0.0, 1.0);
@@ -353,6 +417,16 @@ function computeDir(def) {
 }
 
 function createBambooRig(gl) {
+  // Non-interactive atmospheric background bamboo items (gentle slow wind sway only)
+  const bgSprigs = bambooBgSprigPlacements.map((p, index) => {
+    const def = bambooSprigDefs[p.sprig];
+    return { ...p, index, def, ...computeDir(def), phase: index * 1.71 + 0.4 };
+  });
+  const bgSubs = bambooBgSubPlacements.map((p, index) => {
+    const def = bambooSubDefs[p.sub];
+    return { ...p, index, def, ...computeDir(def), phase: index * 2.13 + 1.1 };
+  });
+
   // Build Level 2 Twig objects
   const twigs = bambooTwigPlacements.map((p, index) => {
     const def = bambooSprigDefs[p.sprig];
@@ -856,14 +930,15 @@ function createBambooRig(gl) {
     };
     const fsU = [
       'u_rect', 'u_size', 'u_tex', 'u_dryTex', 'u_uvBounds', 'u_texelStep',
-      'u_time', 'u_alpha', 'u_isMist', 'u_rain', 'u_snowMode', 'u_snowCover',
+      'u_time', 'u_alpha', 'u_isMist', 'u_isBg', 'u_bgSoft', 'u_dark',
+      'u_rain', 'u_snowMode', 'u_snowCover',
       'u_sprayShed', 'u_dusk', 'u_night', 'u_lightOn', 'u_seed',
     ];
     const mist = makeProg(BAMBOO_MIST_VS, BAMBOO_FS, 'a_uv', [...fsU, 'u_sway']);
     const culm = makeProg(BAMBOO_CULM_VS, BAMBOO_FS, 'a_uv', [...fsU, 'u_srcSize', 'u_archBend', 'u_lowBend', 'u_trunkLean']);
     const sprig = makeProg(BAMBOO_SPRIG_VS, BAMBOO_FS, 'a_local', [
       ...fsU, 'u_srcSize', 'u_cellPx', 'u_atlasSize', 'u_pivot', 'u_attach',
-      'u_stemDir', 'u_stemLen', 'u_halfW', 'u_scale', 'u_parentAngle',
+      'u_stemDir', 'u_stemLen', 'u_halfW', 'u_scale', 'u_flipX', 'u_parentAngle',
       'u_angle', 'u_angle2', 'u_vel', 'u_flutter',
     ]);
     const leaf = makeProg(BAMBOO_LEAF_VS, BAMBOO_FS, 'a_local', [
@@ -896,7 +971,7 @@ function createBambooRig(gl) {
     return glState;
   }
 
-  function bindCommonFS(P, U, tex, dryTex, texW, texH, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag) {
+  function bindCommonFS(P, U, tex, dryTex, texW, texH, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag, darkFlag) {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, dryTex);
     gl.activeTexture(gl.TEXTURE0);
@@ -905,6 +980,9 @@ function createBambooRig(gl) {
     gl.uniform1i(U.u_dryTex, 1);
     gl.uniform2f(U.u_texelStep, 1 / texW, 1 / texH);
     gl.uniform1f(U.u_time, elapsed);
+    gl.uniform1f(U.u_dark, darkFlag);
+    gl.uniform1f(U.u_isBg, 0);
+    gl.uniform1f(U.u_bgSoft, 0);
     gl.uniform1f(U.u_rain, rainWet);
     gl.uniform1f(U.u_snowMode, snowMode);
     gl.uniform1f(U.u_snowCover, snowCover);
@@ -913,18 +991,19 @@ function createBambooRig(gl) {
     gl.uniform1f(U.u_lightOn, lightFlag);
   }
 
-  function drawSprigBatch(G, rectArgs, artwork, dryArtwork, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag, behindFlag) {
+  function drawSprigBatch(G, rectArgs, artwork, dryArtwork, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag, darkFlag, behindFlag) {
     const P = G.sprig, U = P.U;
     gl.useProgram(P.prog);
     gl.bindBuffer(gl.ARRAY_BUFFER, G.sprigGrid.buf);
     gl.enableVertexAttribArray(P.attr);
     gl.vertexAttribPointer(P.attr, 2, gl.FLOAT, false, 0, 0);
-    bindCommonFS(P, U, artwork.sprigsTex || dryArtwork.sprigsTex, dryArtwork.sprigsTex, bambooSprigsW, bambooSprigsH, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag);
+    bindCommonFS(P, U, artwork.sprigsTex || dryArtwork.sprigsTex, dryArtwork.sprigsTex, bambooSprigsW, bambooSprigsH, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag, darkFlag);
     gl.uniform4f(U.u_rect, rectArgs[0], rectArgs[1], rectArgs[2], rectArgs[3]);
     gl.uniform2f(U.u_size, gl.canvas.width, gl.canvas.height);
     gl.uniform2f(U.u_srcSize, bambooSourceW, bambooSourceH);
     gl.uniform2f(U.u_atlasSize, bambooSprigsW, bambooSprigsH);
     gl.uniform1f(U.u_isMist, 0);
+    gl.uniform1f(U.u_flipX, 0);
     for (const tw of twigs) {
       if (tw.behind !== behindFlag) continue;
       const [rx, ry, rw, rh] = tw.def.rect;
@@ -948,11 +1027,89 @@ function createBambooRig(gl) {
     }
   }
 
+  function drawBgGrove(G, rectArgs, dryArtwork, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag, darkFlag, bgSway) {
+    // 1. Background bamboo sprigs (non-interactive, soft depth tint, gentle slow breeze)
+    {
+      const P = G.sprig, U = P.U;
+      gl.useProgram(P.prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, G.sprigGrid.buf);
+      gl.enableVertexAttribArray(P.attr);
+      gl.vertexAttribPointer(P.attr, 2, gl.FLOAT, false, 0, 0);
+      bindCommonFS(P, U, dryArtwork.sprigsTex, dryArtwork.sprigsTex, bambooSprigsW, bambooSprigsH, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag, darkFlag);
+      gl.uniform4f(U.u_rect, rectArgs[0], rectArgs[1], rectArgs[2], rectArgs[3]);
+      gl.uniform2f(U.u_size, gl.canvas.width, gl.canvas.height);
+      gl.uniform2f(U.u_srcSize, bambooSourceW, bambooSourceH);
+      gl.uniform2f(U.u_atlasSize, bambooSprigsW, bambooSprigsH);
+      gl.uniform1f(U.u_isMist, 0);
+      gl.uniform1f(U.u_isBg, 1);
+      gl.uniform1f(U.u_angle2, 0);
+      gl.uniform1f(U.u_vel, 0);
+      gl.uniform1f(U.u_sprayShed, 0);
+      for (const bs of bgSprigs) {
+        const [rx, ry, rw, rh] = bs.def.rect;
+        const sway = bgSway * (0.45 + 0.55 * bs.depth) + (Math.abs(bgSway) > 0.002 ? Math.sin(elapsed * 0.9 + bs.phase) * 0.012 * bs.depth : 0);
+        const alphaScale = darkFlag > 0.5 ? 1.08 : 0.96;
+        gl.uniform4f(U.u_cellPx, rx, ry, rw, rh);
+        gl.uniform4f(U.u_uvBounds, (rx + 2) / bambooSprigsW, (ry + 2) / bambooSprigsH, (rx + rw - 2) / bambooSprigsW, (ry + rh - 2) / bambooSprigsH);
+        gl.uniform2f(U.u_pivot, bs.def.pivot[0], bs.def.pivot[1]);
+        gl.uniform2f(U.u_attach, bs.attach[0], bs.attach[1]);
+        gl.uniform2f(U.u_stemDir, bs.Tx, bs.Ty);
+        gl.uniform1f(U.u_stemLen, bs.len);
+        gl.uniform1f(U.u_halfW, bs.def.halfW);
+        gl.uniform1f(U.u_scale, bs.scale);
+        gl.uniform1f(U.u_flipX, bs.flip ? 1 : 0);
+        gl.uniform1f(U.u_parentAngle, bs.angle + sway * 0.35);
+        gl.uniform1f(U.u_angle, sway * 0.55);
+        gl.uniform1f(U.u_flutter, clamp(Math.abs(bgSway) * 1.1, 0, 0.45));
+        gl.uniform1f(U.u_bgSoft, bs.soft);
+        gl.uniform1f(U.u_alpha, clamp(bs.alpha * alphaScale, 0, 0.85));
+        gl.uniform1f(U.u_seed, bs.phase);
+        gl.drawArrays(gl.TRIANGLES, 0, G.sprigGrid.count);
+      }
+    }
+    // 2. Background bamboo sub-clusters (soft accents peeking between foreground twigs)
+    {
+      const L = G.leaf, U = L.U;
+      gl.useProgram(L.prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, G.leafGrid.buf);
+      gl.enableVertexAttribArray(L.attr);
+      gl.vertexAttribPointer(L.attr, 2, gl.FLOAT, false, 0, 0);
+      bindCommonFS(L, U, dryArtwork.leavesTex, dryArtwork.leavesTex, bambooLeavesW, bambooLeavesH, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag, darkFlag);
+      gl.uniform4f(U.u_rect, rectArgs[0], rectArgs[1], rectArgs[2], rectArgs[3]);
+      gl.uniform2f(U.u_size, gl.canvas.width, gl.canvas.height);
+      gl.uniform2f(U.u_srcSize, bambooSourceW, bambooSourceH);
+      gl.uniform2f(U.u_atlasSize, bambooLeavesW, bambooLeavesH);
+      gl.uniform1f(U.u_isMist, 0);
+      gl.uniform1f(U.u_isBg, 1);
+      gl.uniform1f(U.u_sprayShed, 0);
+      for (const bs of bgSubs) {
+        const [rx, ry, rw, rh] = bs.def.rect;
+        const sway = bgSway * (0.55 + 0.55 * bs.depth);
+        const alphaScale = darkFlag > 0.5 ? 1.06 : 0.94;
+        gl.uniform4f(U.u_cellPx, rx, ry, rw, rh);
+        gl.uniform4f(U.u_uvBounds, (rx + 2) / bambooLeavesW, (ry + 2) / bambooLeavesH, (rx + rw - 2) / bambooLeavesW, (ry + rh - 2) / bambooLeavesH);
+        gl.uniform2f(U.u_pivot, bs.def.pivot[0], bs.def.pivot[1]);
+        gl.uniform2f(U.u_attach, bs.attach[0], bs.attach[1]);
+        gl.uniform2f(U.u_stemDir, bs.Tx, bs.Ty);
+        gl.uniform1f(U.u_stemLen, bs.len);
+        gl.uniform1f(U.u_halfW, bs.def.halfW);
+        gl.uniform1f(U.u_scale, bs.scale);
+        gl.uniform1f(U.u_parentAngle, bs.angle + sway * 0.4);
+        gl.uniform1f(U.u_angle, sway * 0.65);
+        gl.uniform1f(U.u_flutter, clamp(Math.abs(bgSway) * 1.2, 0, 0.50));
+        gl.uniform1f(U.u_bgSoft, bs.soft);
+        gl.uniform1f(U.u_alpha, clamp(bs.alpha * alphaScale, 0, 0.85));
+        gl.uniform1f(U.u_seed, bs.phase);
+        gl.drawArrays(gl.TRIANGLES, 0, G.leafGrid.count);
+      }
+    }
+  }
+
   function renderGL(scene, artwork, dryArtwork, state) {
     const G = ensureGL();
     if (!G || !dryArtwork?.culmsTex || !dryArtwork?.sprigsTex || !dryArtwork?.leavesTex) return;
     const { x, y, w, h, dpr } = scene;
-    const { bends, elapsed, mode, snowCover, rainWet, lightOn, windFn, weatherFn, pointerWindFn, intensity, leafAmt, reduceMotion } = state;
+    const { bends, elapsed, mode, snowCover, rainWet, lightOn, dark, windFn, weatherFn, pointerWindFn, intensity, leafAmt, reduceMotion } = state;
 
     const weight = reduceMotion ? 0.29 : 1;
     const wArch = windFn ? windFn(elapsed - 0.05, 2, 0.45) : 0;
@@ -974,34 +1131,40 @@ function createBambooRig(gl) {
     const duskMode = Number(mode === 'dusk');
     const nightMode = Number(mode === 'night');
     const lightFlag = Number(lightOn);
+    const darkFlag = Number(dark !== false);
     const rectArgs = [x * dpr, (y || 0) * dpr, w * dpr, h * dpr];
     const nowMs = performance.now();
+    const bgSway = ((wArch + pArch) * 0.075 * intensity + bends[0] * 0.35) * weight;
 
     let shedSum = 0;
     for (const tw of twigs) shedSum += tw.snowShed;
     const culmShed = clamp(shedSum / twigs.length * 1.15, 0, 0.72);
 
-    // 0. Level 0: Distant misty bamboo wash
+    // 0. Level 0: Distant misty bamboo wash (slightly boosted presence on both themes)
     if (dryArtwork.mistTex) {
       const M = G.mist, U = M.U;
       gl.useProgram(M.prog);
       gl.bindBuffer(gl.ARRAY_BUFFER, G.mistGrid.buf);
       gl.enableVertexAttribArray(M.attr);
       gl.vertexAttribPointer(M.attr, 2, gl.FLOAT, false, 0, 0);
-      bindCommonFS(M, U, dryArtwork.mistTex, dryArtwork.mistTex, bambooSourceW, bambooSourceH, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag);
+      bindCommonFS(M, U, dryArtwork.mistTex, dryArtwork.mistTex, bambooSourceW, bambooSourceH, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag, darkFlag);
       gl.uniform4f(U.u_rect, rectArgs[0], rectArgs[1], rectArgs[2], rectArgs[3]);
       gl.uniform2f(U.u_size, gl.canvas.width, gl.canvas.height);
       gl.uniform4f(U.u_uvBounds, 0, 0, 1, 1);
       gl.uniform1f(U.u_sway, bends[0] * 1.4);
-      gl.uniform1f(U.u_alpha, 0.88);
+      gl.uniform1f(U.u_alpha, 1.0);
       gl.uniform1f(U.u_isMist, 1);
+      gl.uniform1f(U.u_isBg, 1);
       gl.uniform1f(U.u_sprayShed, 0);
       gl.uniform1f(U.u_seed, 0);
       gl.drawArrays(gl.TRIANGLES, 0, G.mistGrid.count);
     }
 
+    // 0b. Level 0.5: Lush non-interactive atmospheric background bamboo grove
+    drawBgGrove(G, rectArgs, dryArtwork, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag, darkFlag, bgSway);
+
     // 1. Level 2 (behind culms): soft background depth twigs
-    drawSprigBatch(G, rectArgs, artwork, dryArtwork, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag, true);
+    drawSprigBatch(G, rectArgs, artwork, dryArtwork, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag, darkFlag, true);
 
     // 2. Level 1: Structural bare bamboo culms & arching cane
     {
@@ -1010,7 +1173,7 @@ function createBambooRig(gl) {
       gl.bindBuffer(gl.ARRAY_BUFFER, G.culmGrid.buf);
       gl.enableVertexAttribArray(C.attr);
       gl.vertexAttribPointer(C.attr, 2, gl.FLOAT, false, 0, 0);
-      bindCommonFS(C, U, artwork.culmsTex || dryArtwork.culmsTex, dryArtwork.culmsTex, bambooSourceW, bambooSourceH, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag);
+      bindCommonFS(C, U, artwork.culmsTex || dryArtwork.culmsTex, dryArtwork.culmsTex, bambooSourceW, bambooSourceH, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag, darkFlag);
       gl.uniform4f(U.u_rect, rectArgs[0], rectArgs[1], rectArgs[2], rectArgs[3]);
       gl.uniform2f(U.u_size, gl.canvas.width, gl.canvas.height);
       gl.uniform2f(U.u_srcSize, bambooSourceW, bambooSourceH);
@@ -1026,7 +1189,7 @@ function createBambooRig(gl) {
     }
 
     // 3. Level 2 (front): primary articulated bamboo twigs
-    drawSprigBatch(G, rectArgs, artwork, dryArtwork, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag, false);
+    drawSprigBatch(G, rectArgs, artwork, dryArtwork, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag, darkFlag, false);
 
     // 4. Level 3: child sub-clusters + detachable hero single lance leaves
     {
@@ -1035,7 +1198,7 @@ function createBambooRig(gl) {
       gl.bindBuffer(gl.ARRAY_BUFFER, G.leafGrid.buf);
       gl.enableVertexAttribArray(L.attr);
       gl.vertexAttribPointer(L.attr, 2, gl.FLOAT, false, 0, 0);
-      bindCommonFS(L, U, artwork.leavesTex || dryArtwork.leavesTex, dryArtwork.leavesTex, bambooLeavesW, bambooLeavesH, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag);
+      bindCommonFS(L, U, artwork.leavesTex || dryArtwork.leavesTex, dryArtwork.leavesTex, bambooLeavesW, bambooLeavesH, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag, darkFlag);
       gl.uniform4f(U.u_rect, rectArgs[0], rectArgs[1], rectArgs[2], rectArgs[3]);
       gl.uniform2f(U.u_size, gl.canvas.width, gl.canvas.height);
       gl.uniform2f(U.u_srcSize, bambooSourceW, bambooSourceH);

@@ -1038,7 +1038,7 @@ function drawCanopyGL(bends,press){
     const snowCover=mode==='snow'?snowCoverAt(elapsed,plan?.seed||0):0;
     bambooRig.renderGL(scene,activeArtwork,defaultArtwork,{
       bends,press,elapsed,mode,snowCover,rainWet,
-      lightOn:$('light').checked,
+      lightOn:$('light').checked,dark,
       windFn:plan?.wind?windResponse:null,
       weatherFn:plan?weatherPressure:null,
       pointerWindFn:pointerWindAt,
