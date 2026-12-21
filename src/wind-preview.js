@@ -584,64 +584,28 @@ const treeConfigs = {
   },
   bamboo: {
     label: '青竹',
-    looseLeafScale: .06,
+    looseLeafScale: .08,
     freqScale: 1.18,
-    woodPaths: [
-      [
-        [[1350,108,11],[1230,148,9],[1100,152,8],[950,156,7],[780,180,6],[620,232,5]]
-      ],
-      [
-        [[1380,260,15],[1260,222,13],[1140,186,12],[1000,174,10],[850,186,9],[700,220,7]],
-        [[1375,290,13],[1300,365,11],[1220,445,9],[1145,535,7]]
-      ],
-      [
-        [[1580,-8,25],[1535,55,23],[1490,120,21],[1445,182,19],[1390,240,17],[1320,300,15],[1245,368,13],[1175,445,11]],
-        [[1460,155,15],[1340,185,13],[1215,200,11],[1085,192,9],[955,200,7]],
-        [[1510,82,11],[1405,110,9],[1295,115,7],[1175,130,6]]
-      ]
-    ],
-    brushBranches: normalizeBrushBranches([
-      [[580,250],[310,395],[220,78]],
-      [[850,185],[600,195],[210,72]],
-      [[1100,175],[840,325],[215,76]],
-      [[1280,120],[1140,115],[170,68]],
-      [[1040,260],[760,385],[210,76]],
-      [[1260,330],[1050,440],[190,76]],
-      [[1240,420],[1100,635],[160,86]],
-      [[1360,300],[1345,475],[150,82]],
-      [[1445,182],[1310,265],[165,72]]
-    ]),
+    woodPaths: [[[[1580,0,20],[1400,200,15]]],[[[1580,0,20],[1400,200,15]]],[[[1580,0,20],[1400,200,15]]]],
+    brushBranches: normalizeBrushBranches([[[580,250],[310,395],[220,78]]]),
     sprites: {
-      fork:  [0,0,420,415,400,80],
-      twig:  [420,0,420,415,800,83],
-      gold:  [0,415,420,415,385,506],
-      amber: [420,415,420,415,800,506],
-      red:   [840,415,421,415,1225,506],
-      leafRed:   [66,909,282,294,347,916],
-      leafGold:  [487,911,282,286,768,918],
-      leafAmber: [911,909,274,293,1184,915]
+      fork:      [0,0,298,308,273,24],
+      twig:      [298,0,298,308,551,30],
+      gold:      [0,0,298,308,273,24],
+      amber:     [298,0,298,308,551,30],
+      red:       [596,0,298,308,869,27],
+      leafGold:  [0,308,298,308,249,340],
+      leafSage:  [298,308,298,308,550,343],
+      leafAmber: [596,308,298,308,850,340],
+      leafRed:   [894,308,298,308,1143,337]
     },
-    twigRows: [
-      ['twig',[785,345],.34,.22,.12,1.08,[
-        ['gold',714,150,.06],['amber',646,257,.14],['amber',579,284,.18]]],
-      ['fork',[1095,295],.38,.24,.08,.98,[
-        ['amber',294,191,.04],['red',226,240,.12],['red',159,319,.18]]],
-      ['twig',[1215,435],.35,.23,.14,1.04,[
-        ['amber',714,150,.08],['red',646,257,.15],['red',579,284,.20]]],
-      ['fork',[1375,265],.36,.22,-.06,.92,[
-        ['red',294,191,-.04],['amber',226,240,.06],['red',159,319,.14]]]
-    ],
-    leafSockets: {gold:[[140,660],[210,610]],amber:[[555,655],[625,605]],red:[[980,655],[1055,605]]},
-    clusterScale: {gold:.172, amber:.168, red:.165},
-    leafScale: {gold:.066, amber:.066, red:.068},
-    neighborhoodScale: [1.04, 1.0, .98, .94],
+    twigRows: [],
+    leafSockets: {gold:[[100,100]],amber:[[100,100]],red:[[100,100]]},
+    clusterScale: {gold:.22, amber:.22, red:.22},
+    leafScale: {gold:.22, amber:.22, red:.22},
+    neighborhoodScale: [1],
     canopySites: [
-      [[240,420,'gold'],[390,340,'gold'],[540,180,'gold'],[730,270,'gold'],
-        [960,260,'amber'],[1160,130,'amber'],[1140,620,'gold']],
-      [[250,480,'gold'],[460,360,'amber'],[680,320,'amber'],[880,260,'amber'],
-        [1070,480,'amber'],[1150,620,'amber']],
-      [[740,420,'amber'],[860,330,'red'],[1040,420,'red'],[1160,560,'red'],
-        [1280,450,'red'],[1360,390,'red'],[1310,160,'red']]
+      [[300,380,'gold'],[480,310,'gold'],[730,240,'amber'],[1010,220,'red'],[1070,540,'amber']]
     ],
   }
 };
@@ -920,6 +884,28 @@ function loadImageAsset(src){
 function loadBaseArtwork(treeId){
   if(baseCache.has(treeId))return baseCache.get(treeId);
   const cfg=trees[treeId];
+  if(cfg.modular){
+    const promise=Promise.all([
+      loadImageAsset(cfg.mist),
+      loadImageAsset(cfg.culms),
+      loadImageAsset(cfg.sprigs),
+      loadImageAsset(cfg.leaves),
+    ]).then(([mistImg,culmsImg,sprigsImg,leavesImg])=>{
+      if(culmsImg.naturalWidth!==sourceW||culmsImg.naturalHeight!==sourceH)throw new Error('竹竿底图尺寸不一致');
+      const [mistTex,culmsTex,sprigsTex,leavesTex]=uploadCanopyTextures([mistImg,culmsImg,sprigsImg,leavesImg]);
+      const sites=bambooRig?bambooRig.getDripSites():scanCanopyWeather([culmsImg],sourceW,sourceH,915,()=>1,false,10);
+      return {
+        modular:true,
+        images:[culmsImg],
+        textures:[culmsTex],
+        mistTex,culmsTex,sprigsTex,leavesTex,
+        hit:sites.hit,snowSites:sites,
+      };
+    });
+    baseCache.set(treeId,promise);
+    promise.catch(()=>baseCache.delete(treeId));
+    return promise;
+  }
   if(cfg.canopy){
     const promise=Promise.all([
       loadImageAsset(cfg.canopy),
@@ -963,6 +949,47 @@ function loadWeatherArtwork(treeId,kind){
   const rain=kind==='rain'||kind==='rainLegacy';
   const snow=kind==='snow';
   const legacy=kind==='rainLegacy';
+  if(paths.shaderOnly){
+    const promise=loadBaseArtwork(treeId).then(base=>{
+      const sites=bambooRig?bambooRig.getDripSites():base.snowSites;
+      return {
+        ...base,
+        atlas:null,
+        wash:rain?sharedWashImage:null,
+        snowTex:false,
+        rain:rain?createCanopyWeather($('weather-layer'),sites,false):null,
+        snow:null,
+      };
+    });
+    weatherCache.set(cacheKey,promise);
+    promise.catch(()=>weatherCache.delete(cacheKey));
+    return promise;
+  }
+  if(paths.culms&&paths.sprigs&&paths.leaves){
+    const promise=Promise.all([
+      loadImageAsset(paths.culms),
+      loadImageAsset(paths.sprigs),
+      loadImageAsset(paths.leaves),
+    ]).then(([culmsImg,sprigsImg,leavesImg])=>{
+      const [culmsTex,sprigsTex,leavesTex]=uploadCanopyTextures([culmsImg,sprigsImg,leavesImg]);
+      const sites=bambooRig?bambooRig.getDripSites():scanCanopyWeather([culmsImg],sourceW,sourceH,915,()=>1,false,10);
+      return {
+        modular:true,
+        images:[culmsImg],
+        atlas:null,
+        wash:sharedWashImage,
+        textures:[culmsTex],
+        culmsTex,sprigsTex,leavesTex,
+        snowTex:snow,
+        hit:sites.hit,
+        rain:null,
+        snow:snow?createCanopySnow($('weather-layer'),sites):null,
+      };
+    });
+    weatherCache.set(cacheKey,promise);
+    promise.catch(()=>weatherCache.delete(cacheKey));
+    return promise;
+  }
   if(paths.canopy){
     const promise=Promise.all([
       loadImageAsset(paths.canopy),
@@ -1005,11 +1032,11 @@ function loadWeatherArtwork(treeId,kind){
 }
 
 function drawCanopyGL(bends,press){
-  if(currentTree==='bamboo'&&bambooRig&&defaultArtwork?.canopyTex&&defaultArtwork?.twigMaskTex){
+  if(currentTree==='bamboo'&&bambooRig&&defaultArtwork?.modular){
     const rainFlow=mode==='rain'?continuousRainfallAt(elapsed,plan?.seed||0):0;
-    const rainWet=mode==='rain'?((playing||paused)?(.26+.74*rainFlow):.28):0;
+    const rainWet=mode==='rain'?((playing||paused)?(.28+.72*rainFlow):.30):0;
     const snowCover=mode==='snow'?snowCoverAt(elapsed,plan?.seed||0):0;
-    bambooRig.renderGL(scene,activeArtwork,defaultArtwork,defaultArtwork.twigMaskTex,{
+    bambooRig.renderGL(scene,activeArtwork,defaultArtwork,{
       bends,press,elapsed,mode,snowCover,rainWet,
       lightOn:$('light').checked,
       windFn:plan?.wind?windResponse:null,
@@ -1062,7 +1089,7 @@ function drawCanopyGL(bends,press){
 }
 
 function drawCanopy(bends,press){
-  const isBamboo=currentTree==='bamboo'&&bambooRig&&defaultArtwork?.canopyTex;
+  const isBamboo=currentTree==='bamboo'&&bambooRig&&defaultArtwork?.modular;
   const brushActive=isBamboo?bambooRig.active:brush.painted;
   const snowShed=isBamboo?bambooRig.hasSnowShed:brush.hasSnowShed;
   const still=bends.every((value,i)=>Math.abs(value-previousBend[i])<.00018);
@@ -1637,30 +1664,32 @@ const foregroundLayer = (() => {
 
   function bambooLeafTrajectory(start,velocity,profile,leafPhase,airflow){
     const phase=profile?.phase??leafPhase;
-    const glideFreq=1.25+.35*Math.abs(Math.sin(phase*1.3));
-    const terminal=profile?.terminal??(58+14*Math.abs(Math.cos(phase)));
-    const swayAmp=26+14*Math.abs(Math.sin(phase*.7));
+    const glidePeriod=2.3+1.0*Math.abs(Math.sin(phase*1.3));
+    const glideFreq=2*Math.PI/glidePeriod;
+    const terminal=profile?.terminal??(52+14*Math.abs(Math.cos(phase)));
+    const swayAmp=42+20*Math.abs(Math.sin(phase*.7));
     let x=start.x, y=start.y, angle=start.angle;
     let [vx,vy]=velocity;
     const flight=[[x,y,angle,1]];
     for(let i=1;i<=Math.ceil(flightTime/airStep);i++){
       const age=i*airStep;
-      const depth=clamp((y-400)/480);
+      const depth=clamp((y-380)/500);
       const {force:gust,direction}=airflow(x,y,age,depth);
       const sway=Math.sin(age*glideFreq+phase);
       const swayVel=Math.cos(age*glideFreq+phase);
-      // Aerodynamic willow/bamboo slip: smooth sweeping pendulum descent, zero high-freq twitch.
-      const airX=direction*(36+52*gust)+swayAmp*sway;
-      const airY=terminal*(.82+.22*Math.abs(swayVel))-18*gust;
-      vx+=(airX-vx)*Math.min(1,2.6*airStep);
-      vy+=(airY-vy)*Math.min(1,2.2*airStep);
+      // Graceful low-frequency "之"字形 bamboo leaf slip: glides sideways, slows & banks at each apex.
+      const airX=direction*(26+46*gust)+swayAmp*sway;
+      const airY=terminal*(.76+.34*Math.abs(swayVel))-16*gust;
+      vx+=(airX-vx)*Math.min(1,2.2*airStep);
+      vy+=(airY-vy)*Math.min(1,2.0*airStep);
       x+=vx*airStep;
       y+=vy*airStep;
-      // Smoothly align blade pitch with gentle glide slope + slow ±0.22 rad pendulum rock.
-      const targetAngle=clamp(Math.atan2(vy,Math.max(18,Math.abs(vx)))*(vx>=0?-.45:.45),.0-.75,.75)+.22*sway;
-      angle+=(targetAngle-angle)*Math.min(1,2.4*airStep);
-      // Gentle slow 3D roll — never squashes flat into a twitching sliver.
-      const fold=.86+.14*Math.cos(age*1.35+phase);
+      // Align slender blade gently along its glide bank + slow rocking pendulum
+      const bank=Math.atan2(vy,Math.max(18,Math.abs(vx)))*(vx>=0?-.32:.32);
+      const targetAngle=clamp(bank,-.70,.70)+.34*sway;
+      angle+=(targetAngle-angle)*Math.min(1,2.2*airStep);
+      // Smooth 3D roll while never flattening to a jittery sliver
+      const fold=.72+.28*Math.cos(age*glideFreq*.8+phase);
       flight.push([x,y,angle,fold]);
     }
     return flight;
@@ -1668,6 +1697,16 @@ const foregroundLayer = (() => {
 
   function makeFlight(wind,n,release,profile){
     if(currentTree==='bamboo'&&bambooRig){
+      const detached=bambooRig.detachHeroLeaf(performance.now(),n.sprayIdx??-1);
+      if(detached){
+        profile.attached=true;
+        const start={x:detached.x,y:detached.y,angle:detached.angle};
+        const vel=[detached.vx-12,Math.max(10,detached.vy+10)];
+        return bambooLeafTrajectory(start,vel,profile,detached.phase,(x,y,age,depth)=>{
+          const time=release+age-depth*.18;
+          return {force:localWind(wind,time,clamp(x/artworkWidth))*clamp(intensity/.64,0,1.4)*(1-.25*depth),direction:-1,time};
+        });
+      }
       const s=bambooRig.sprays[n.sprayIdx??0];
       const start=s?{x:s.tipX/sourceW*artworkWidth,y:s.tipY/sourceH*artworkHeight,angle:s.worldAngle}:launchPose(n,release,profile);
       const vel=s?[s.tipVx*.45,Math.max(10,s.tipVy*.45+12)]:[-18,16];
@@ -1728,8 +1767,9 @@ const foregroundLayer = (() => {
     const frame=age/airStep, i=Math.floor(frame), phase=frame-i;
     const [x,y,a,fold]=path[i].map((value,k)=>mix(value,path[i+1][k],phase));
     const fade=(1-edge(.46,.68,y*scale/innerHeight))*(1-edge(3.8,flightTime,age));
-    const opacity=profile ? profile.depth*edge(0,.15,age)*fade : fade;
-    const size=(profile?.size??1)*(1+.27*edge(0,.41,age));
+    const enter=profile?.attached?1:edge(0,.18,age);
+    const opacity=(profile?profile.depth:1)*enter*fade;
+    const size=(profile?.size??1)*(profile?.attached?1:(1+.20*edge(0,.41,age)));
     if(opacity>0)draw(n,x,y,a,opacity,fold,size);
   }
 
@@ -1769,10 +1809,11 @@ const foregroundLayer = (() => {
         const w=Math.max(0,pointerWindAt(elapsed-(.06+.09*(1-c.y)),c.x))*leafExposure(c.x,c.y);
         if((mark-=w)<=0){site=c;break;}
       }
-      const s=bambooRig.sprays[site.sprayIdx];
-      const profile={phase:s.phase+random()*1.4,sail:.85,terminal:58+12*random(),glide:(random()-.5)*.4,turn:.5,depth:.95,size:.95+.12*random()};
-      const start={x:s.tipX/sourceW*artworkWidth,y:s.tipY/sourceH*artworkHeight,angle:s.worldAngle};
-      const vel=[s.tipVx*.45-18,Math.max(12,s.tipVy*.45+14)];
+      const detached=bambooRig.detachHeroLeaf(performance.now(),site.sprayIdx);
+      const profile={phase:(detached?.phase??site.phase)+random()*.8,sail:.85,terminal:52+14*random(),glide:(random()-.5)*.4,turn:.5,depth:.98,size:1,attached:Boolean(detached)};
+      const start=detached?{x:detached.x,y:detached.y,angle:detached.angle}:{x:site.px/sourceW*artworkWidth,y:site.py/sourceH*artworkHeight,angle:0};
+      const vel=detached?[detached.vx-16,Math.max(10,detached.vy+12)]:[-18,14];
+      const leafSite=detached?{sprite:detached.sprite,sx:detached.sx,sy:detached.sy,kind:'leaf'}:site;
       const path=bambooLeafTrajectory(start,vel,profile,profile.phase,(x,y,age,depth)=>{
         const time=elapsed+age-depth*.16,u=clamp(x/artworkWidth);
         let force=pointerWindAt(time,u);
@@ -1782,7 +1823,7 @@ const foregroundLayer = (() => {
         }
         return {force,direction:-1,time};
       });
-      gustLeaves.push({path,start:elapsed,site,profile});
+      gustLeaves.push({path,start:elapsed,site:leafSite,profile});
       return;
     }
     let mark=random()*weight;
@@ -1945,23 +1986,21 @@ const foregroundLayer = (() => {
     ctx.scale(scale,scale);
     const wind=plan?.wind;
     if(currentTree==='bamboo'&&bambooRig){
-      // Original articulated bamboo painting already lives on #tree with full WebGL lighting.
-      // Here we draw ONLY rare, smooth-gliding single bamboo leaves launched from real moving tips.
+      // Modular bamboo renders on #tree with 4-level WebGL hierarchy and lighting.
+      // #foreground-layer renders ONLY seamlessly detached slender lance leaves gliding in the air.
       const rel=bambooRig.takeRelease(now);
       if(rel){
-        const s=bambooRig.tipSites[rel.tipIdx??0];
-        const lsp=s.sprite;
-        const leafNode={sprite:lsp,sx:.165,sy:.165,phase:s.phase};
-        const sx=s.tipX/sourceW*artworkWidth, sy=s.tipY/sourceH*artworkHeight;
-        const path=bambooLeafTrajectory({x:sx,y:sy,angle:s.worldAngle},[rel.direction*26+s.tipVx*.35,12+s.tipVy*.25],
-          {phase:s.phase,terminal:58,depth:.96,size:1},s.phase,
-          (_x,_y,age)=>({force:.28*Math.exp(-age/1.5),direction:rel.direction,time:age}));
-        brushLeaves.set(leafNode,{path,started:now,attached:false});
+        const leafNode={sprite:rel.sprite,sx:rel.sx,sy:rel.sy,phase:rel.phase,kind:'leaf'};
+        const profile={phase:rel.phase,terminal:54,depth:1,size:1,attached:true};
+        const path=bambooLeafTrajectory({x:rel.x,y:rel.y,angle:rel.angle},[rel.direction*24+rel.vx,12+rel.vy],
+          profile,rel.phase,
+          (_x,_y,age)=>({force:.30*Math.exp(-age/1.6),direction:rel.direction,time:age}));
+        brushLeaves.set(leafNode,{path,started:now,attached:true,profile});
       }
       for(const [n,flight] of brushLeaves){
         const age=(now-flight.started)/1000;
         if(age>=flightTime){brushLeaves.delete(n);continue;}
-        paintFlight(flight.path,n,age,scale);
+        paintFlight(flight.path,n,age,scale,flight.profile);
       }
       for(let i=gustLeaves.length-1;i>=0;i--){
         const flight=gustLeaves[i],age=elapsed-flight.start;

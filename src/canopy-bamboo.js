@@ -1,43 +1,100 @@
-// Per-twig clamped Euler-Bernoulli articulated engine for Qingzhu (bamboo).
-// Partitions the single non-duplicated master painting (assets/bamboo/canopy.png
-// plus aligned rain/snow variants) via assets/bamboo/twig-masks.png into:
-//   ID 0    = rock-steady backbone (right stalk, main arch cane, lower stem, dense grove)
-//   ID 1..11 = 11 individual bamboo twigs bending with exact clamped cantilever kinematics
-// Zero duplicate leaves, zero ghosting, zero whole-tree Play-Doh jelly, zero hinge rattle.
+// 4-Level Modular Botanical Bamboo Engine for Qingzhu (青竹).
+// Zero mask slicing, zero duplicated plates, zero cardboard-block swinging.
+//
+// Hierarchy rendered in one unified WebGL pipeline on #tree:
+//   Level 0: mist.png       (1618×972) — soft distant misty grove parallax wash
+//   Level 1: culms.png      (1618×972) — right-edge culms + bare upper arch + lower cane
+//   Level 2: sprigs.png     (1161×820) — 11 placed twigs from 6 unique complete sprigs
+//            (2-mode clamped Euler-Bernoulli cantilever + lateral leaf-fan drag & flutter)
+//   Level 3: leaves.png     (1192×616) — 10 child sub-clusters + 13 detachable hero lance leaves
+//            (lighter livelier petiole springs + inertial whip from parent twigs;
+//             brisk flick/gust literally detaches an attached hero leaf at t=0!)
+
 const bambooSourceW = 1618, bambooSourceH = 972;
+const bambooSprigsW = 1161, bambooSprigsH = 820;
+const bambooLeavesW = 1192, bambooLeavesH = 616;
 
-// Exact measured leaf rects [sx, sy, w, h, px, py] from assets/bamboo/atlas.png row 2.
-const bambooAtlasLeaves = {
-  leafRed:   [66, 909, 282, 294, 347, 916],
-  leafGold:  [487, 911, 282, 286, 768, 918],
-  leafAmber: [911, 909, 274, 293, 1184, 915],
-};
-
-// 11 individual bamboo twigs traced directly from canopy_twig_map.png / twig_segments_check.png.
-const bambooTwigDefs = [
-  { id: 1,  name: 'T_far_left_tip',      parent: 'arch',  bbox: [44, 351, 256, 346],   pivot: [345, 315],  tip: [95, 580] },
-  { id: 2,  name: 'T_far_left_upper',    parent: 'arch',  bbox: [115, 183, 369, 219],  pivot: [425, 280],  tip: [185, 255] },
-  { id: 3,  name: 'T_far_left_drop',     parent: 'arch',  bbox: [206, 259, 270, 412],  pivot: [395, 305],  tip: [320, 560] },
-  { id: 4,  name: 'T_upper_left_crown',  parent: 'arch',  bbox: [252, 30, 358, 265],   pivot: [570, 215],  tip: [335, 130] },
-  { id: 5,  name: 'T_left_center_hang',  parent: 'arch',  bbox: [401, 181, 346, 460],  pivot: [655, 200],  tip: [555, 540] },
-  { id: 6,  name: 'T_top_center_fan',    parent: 'arch',  bbox: [567, 0, 505, 242],    pivot: [850, 180],  tip: [715, 75] },
-  { id: 7,  name: 'T_center_arch_hang',  parent: 'arch',  bbox: [672, 0, 423, 543],    pivot: [895, 195],  tip: [815, 450] },
-  { id: 8,  name: 'T_lower_left_upper',  parent: 'lower', bbox: [944, 223, 341, 286],  pivot: [1160, 415], tip: [970, 395] },
-  { id: 9,  name: 'T_lower_mid_fan',     parent: 'lower', bbox: [820, 438, 299, 264],  pivot: [1085, 500], tip: [880, 625] },
-  { id: 10, name: 'T_lower_right_drop',  parent: 'lower', bbox: [1016, 339, 417, 415], pivot: [1185, 435], tip: [1215, 690] },
-  { id: 11, name: 'T_lower_bottom_tip',  parent: 'lower', bbox: [852, 590, 323, 340],  pivot: [1020, 650], tip: [965, 905] },
+// Exact measured metadata from scratch/bamboo_modular_meta.json
+const bambooSprigDefs = [
+  { id: 0, rect: [0, 0, 387, 410],     pivot: [349.2, 64.2],   tip: [85.0, 367.0],  stemLen: 401.9, halfW: 132.0, sockets: [[136.6, 10.3], [225.0, 10.4], [305.4, 14.4]] },
+  { id: 1, rect: [387, 0, 387, 410],   pivot: [716.5, 57.8],   tip: [464.0, 374.0], stemLen: 404.6, halfW: 141.2, sockets: [[137.6, 12.0], [226.6, 5.8],  [307.5, 8.4]]  },
+  { id: 2, rect: [774, 0, 387, 410],   pivot: [1109.0, 42.3],  tip: [898.0, 373.0], stemLen: 392.3, halfW: 159.0, sockets: [[133.4, 24.0], [219.7, 16.4], [298.1, 17.3]] },
+  { id: 3, rect: [0, 410, 387, 410],   pivot: [346.1, 446.9],  tip: [98.0, 785.0],  stemLen: 419.4, halfW: 157.5, sockets: [[142.6, 7.6],  [234.8, 14.8], [318.7, 15.2]] },
+  { id: 4, rect: [387, 410, 387, 410], pivot: [716.6, 452.2],  tip: [470.0, 782.0], stemLen: 411.8, halfW: 144.6, sockets: [[140.0, 22.2], [230.6, 7.3],  [313.0, 9.7]]  },
+  { id: 5, rect: [774, 410, 387, 410], pivot: [1112.5, 439.7], tip: [864.0, 791.0], stemLen: 430.3, halfW: 114.4, sockets: [[146.3, 3.4],  [241.0, 0.5],  [327.0, 6.9]]  },
 ];
 
-// Gentle backbone-only cantilever displacement (stays rock-steady during brushing,
-// bows gracefully during wind gusts).
-function evalBackboneDisp(x, y, archBend, lowBend, trunkLean) {
-  const freeArch = clamp((1460 - x) / 1140, 0, 1);
-  const wLower = smooth((y - 315) / 150) * smooth((1430 - x) / 260);
+const bambooSubDefs = [
+  { id: 0, rect: [0, 0, 298, 308],   pivot: [273.1, 24.3],  tip: [81.0, 287.0],  stemLen: 325.5, halfW: 113.0 },
+  { id: 1, rect: [298, 0, 298, 308], pivot: [551.4, 29.8],  tip: [461.0, 280.0], stemLen: 266.1, halfW: 127.9 },
+  { id: 2, rect: [596, 0, 298, 308], pivot: [868.5, 27.1],  tip: [668.0, 282.0], stemLen: 324.4, halfW: 105.8 },
+  { id: 3, rect: [894, 0, 298, 308], pivot: [1155.7, 30.2], tip: [926.0, 183.0], stemLen: 275.9, halfW: 118.9 },
+];
+
+// Row 1 slender lance bamboo leaves (~6:1 ratio) — shared identically with #foreground-layer!
+const bambooLeafDefs = [
+  { id: 0, rect: [0, 308, 298, 308],   pivot: [249.0, 339.8],  tip: [43.0, 586.0],  stemLen: 321.0, halfW: 33.3 },
+  { id: 1, rect: [298, 308, 298, 308], pivot: [550.0, 342.5],  tip: [337.0, 584.0], stemLen: 322.0, halfW: 31.4 },
+  { id: 2, rect: [596, 308, 298, 308], pivot: [849.9, 340.0],  tip: [634.0, 588.0], stemLen: 328.9, halfW: 37.3 },
+  { id: 3, rect: [894, 308, 298, 308], pivot: [1143.3, 337.3], tip: [937.0, 589.0], stemLen: 325.4, halfW: 30.0 },
+];
+
+// Exact polished calligraphic assembly anchored directly on painted bamboo nodes in culms.png.
+const bambooTwigPlacements = [
+  // Behind culms (distant depth)
+  { name: 'arch_bg_right',     sprig: 3, parent: 'arch',  attach: [1014, 196], scale: 0.90, angle: -0.06, behind: true,  alpha: 0.72 },
+  { name: 'culm_bg_upper',     sprig: 3, parent: 'culm',  attach: [1315, 118], scale: 0.88, angle:  0.24, behind: true,  alpha: 0.78 },
+  { name: 'lower_bg_soft',     sprig: 3, parent: 'lower', attach: [1304, 378], scale: 0.74, angle: -0.18, behind: true,  alpha: 0.65 },
+  // Front twigs
+  { name: 'arch_far_left_tip', sprig: 0, parent: 'arch',  attach: [298, 376],  scale: 0.62, angle:  0.14, behind: false, alpha: 0.96 },
+  { name: 'arch_left_drop',    sprig: 1, parent: 'arch',  attach: [458, 270],  scale: 0.80, angle: -0.12, behind: false, alpha: 1.00 },
+  { name: 'arch_crown_up',     sprig: 0, parent: 'arch',  attach: [646, 198],  scale: 0.72, angle:  0.88, behind: false, alpha: 0.95 },
+  { name: 'arch_mid_hang',     sprig: 2, parent: 'arch',  attach: [736, 188],  scale: 0.86, angle: -0.26, behind: false, alpha: 1.00 },
+  { name: 'arch_right_crown',  sprig: 5, parent: 'arch',  attach: [996, 186],  scale: 0.82, angle:  0.98, behind: false, alpha: 0.94 },
+  { name: 'arch_right_accent', sprig: 4, parent: 'arch',  attach: [1014, 196], scale: 0.82, angle: -0.16, behind: false, alpha: 1.00 },
+  { name: 'lower_mid_fan',     sprig: 1, parent: 'lower', attach: [1212, 412], scale: 0.82, angle:  0.22, behind: false, alpha: 1.00 },
+  { name: 'lower_tip_pendant', sprig: 5, parent: 'lower', attach: [1072, 540], scale: 0.80, angle:  0.06, behind: false, alpha: 1.00 },
+];
+
+const bambooSubPlacements = [
+  { twig: 3,  socket: 1, sub: 0, scale: 0.50, angle:  0.28, alpha: 0.95 },
+  { twig: 4,  socket: 1, sub: 1, scale: 0.54, angle:  0.24, alpha: 1.00 },
+  { twig: 4,  socket: 2, sub: 0, scale: 0.48, angle: -0.22, alpha: 0.92 },
+  { twig: 5,  socket: 1, sub: 1, scale: 0.46, angle: -0.18, alpha: 0.92 },
+  { twig: 6,  socket: 1, sub: 2, scale: 0.54, angle:  0.22, alpha: 0.96 },
+  { twig: 6,  socket: 2, sub: 3, scale: 0.50, angle: -0.24, alpha: 0.98 },
+  { twig: 8,  socket: 1, sub: 3, scale: 0.52, angle:  0.26, alpha: 1.00 },
+  { twig: 9,  socket: 1, sub: 0, scale: 0.54, angle:  0.20, alpha: 0.96 },
+  { twig: 10, socket: 1, sub: 2, scale: 0.52, angle: -0.20, alpha: 0.95 },
+  { twig: 10, socket: 2, sub: 1, scale: 0.50, angle:  0.28, alpha: 0.96 },
+];
+
+const bambooHeroPlacements = [
+  { twig: 3,  la: 0.92, lb:  -6, leaf: 0, scale: 0.36, angle:  0.14 },
+  { twig: 3,  la: 0.72, lb:  22, leaf: 1, scale: 0.34, angle: -0.32 },
+  { twig: 4,  la: 0.94, lb:  -8, leaf: 2, scale: 0.38, angle: -0.10 },
+  { twig: 4,  la: 0.76, lb:  28, leaf: 0, scale: 0.35, angle: -0.28 },
+  { twig: 5,  la: 0.90, lb:  10, leaf: 0, scale: 0.36, angle:  0.12 },
+  { twig: 6,  la: 0.95, lb:  -4, leaf: 2, scale: 0.40, angle: -0.06 },
+  { twig: 6,  la: 0.78, lb:  32, leaf: 1, scale: 0.36, angle: -0.34 },
+  { twig: 7,  la: 0.88, lb: -10, leaf: 1, scale: 0.36, angle:  0.16 },
+  { twig: 8,  la: 0.80, lb:  -4, leaf: 3, scale: 0.40, angle:  0.08 },
+  { twig: 9,  la: 0.92, lb: -12, leaf: 0, scale: 0.38, angle:  0.18 },
+  { twig: 9,  la: 0.76, lb:  26, leaf: 2, scale: 0.36, angle: -0.22 },
+  { twig: 10, la: 0.95, lb:  -6, leaf: 1, scale: 0.40, angle:  0.06 },
+  { twig: 10, la: 0.74, lb:  24, leaf: 0, scale: 0.36, angle: -0.26 },
+];
+
+// Smooth fishing-rod cantilever kinematics for the bare bamboo canes in culms.png.
+// Must match BAMBOO_CULM_VS exactly so twig bases stay 0px locked on flexing bamboo nodes!
+function evalCaneDisp(x, y, archBend, lowBend, trunkLean) {
+  const freeArch = clamp((1440 - x) / 1180, 0, 1);
+  const wLower = smooth((y - 340) / 120) * smooth((1440 - x) / 220);
   const archY = archBend * Math.pow(freeArch, 1.55);
   const archX = -0.00055 * archBend * archBend * Math.pow(freeArch, 1.4);
-  const freeLow = clamp((y - 380) / 480, 0, 1);
-  const lowX = -lowBend * 0.35 * Math.pow(freeLow, 1.55);
-  const lowY = lowBend * 0.55 * Math.pow(freeLow, 1.5);
+  const freeLow = clamp((y - 360) / 360, 0, 1);
+  const lowX = -lowBend * 0.42 * Math.pow(freeLow, 1.50);
+  const lowY = lowBend * 0.62 * Math.pow(freeLow, 1.45);
   const sTrunk = clamp((860 - y) / 860, 0, 1);
   return [
     mix(archX, lowX, wLower) + trunkLean * sTrunk * sTrunk,
@@ -45,18 +102,28 @@ function evalBackboneDisp(x, y, archBend, lowBend, trunkLean) {
   ];
 }
 
-// Shared weather/mask fragment shader for both backbone (pieceId=0) and twigs (pieceId=1..11).
-// All uniforms shared with vertex shaders use explicit `highp` to match GLSL ES precision rules.
-const BAMBOO_TWIG_FS = `
+// Local cane slope delta so mounted twigs rotate seamlessly with their flexing bamboo cane.
+function evalCaneSlope(x, y, parent, archBend, lowBend, trunkLean) {
+  if (parent === 'culm') return trunkLean * -0.0022;
+  const h = 42;
+  const [x0, y0] = evalCaneDisp(x, y, archBend, lowBend, trunkLean);
+  const [x1, y1] = evalCaneDisp(x - h, y, archBend, lowBend, trunkLean);
+  return clamp(-Math.atan2(y1 - y0, Math.max(8, h + x0 - x1)), -0.35, 0.35);
+}
+
+// Unified weather/lighting fragment shader for mist, culms, sprigs, sub-clusters, and hero leaves.
+// All shared uniforms with vertex shaders use explicit `highp` to match GLSL ES precision rules.
+const BAMBOO_FS = `
 precision mediump float;
 varying vec2 v_uv;
+varying vec2 v_worldUv;
 uniform sampler2D u_tex;
 uniform sampler2D u_dryTex;
-uniform sampler2D u_mask;
-uniform highp vec2 u_srcSize;
-uniform highp vec2 u_pivot;
+uniform vec4 u_uvBounds;      // minU, minV, maxU, maxV for strict cell clamping (zero atlas bleed!)
+uniform vec2 u_texelStep;     // 1/texW, 1/texH
 uniform highp float u_time;
-uniform float u_pieceId;
+uniform float u_alpha;
+uniform float u_isMist;
 uniform float u_rain;
 uniform float u_snowMode;
 uniform float u_snowCover;
@@ -64,65 +131,89 @@ uniform float u_sprayShed;
 uniform float u_dusk;
 uniform float u_night;
 uniform float u_lightOn;
-uniform float u_seed;
-uniform vec2 u_texelStep;
+uniform highp float u_seed;
 
 void main(){
-  float pieceId = floor(texture2D(u_mask, v_uv).r * 255.0 + 0.5);
-  bool keep = abs(pieceId - u_pieceId) < 0.5;
-  if (!keep && u_pieceId > 0.5 && pieceId < 0.5) {
-    float dNode = length(v_uv * u_srcSize - u_pivot);
-    if (dNode < 7.0) keep = true;
-  }
-  if (!keep) discard;
   vec4 col = texture2D(u_tex, v_uv);
   if (col.a < 0.004) discard;
   if (u_snowMode > 0.5) {
-    vec4 dryCol = texture2D(u_dryTex, v_uv);
-    vec3 coolDry = vec3(dryCol.r * 0.92, dryCol.g * 0.94, min(dryCol.a, dryCol.b * 1.08 + 0.020 * dryCol.a));
-    float whiteness = clamp((min(col.r, min(col.g, col.b)) - coolDry.b) * 1.65 + clamp(col.a - dryCol.a, 0.0, 1.0) * 0.75, 0.0, 1.0);
-    float effCover = clamp(u_snowCover * (1.0 - u_sprayShed * 0.92), 0.0, 1.0);
-    float ridge = smoothstep(0.14, 0.90, whiteness);
-    float isSnow = smoothstep(0.08, 0.26, whiteness);
-    float snowAmt = smoothstep(0.0, 0.96, effCover * (0.72 + 0.42 * ridge)) * smoothstep(0.0, 0.14, effCover);
-    float settle = mix(0.35 + 0.65 * effCover, snowAmt, isSnow);
-    col = mix(vec4(coolDry, dryCol.a), col, settle);
-  } else if (u_rain > 0.01 && col.a > 0.02) {
-    float aboveA = texture2D(u_tex, clamp(v_uv - vec2(0.0, u_texelStep.y * 3.0), 0.0, 1.0)).a;
-    float topRim = clamp(col.a - aboveA, 0.0, 1.0);
-    float wave = sin(v_uv.x * 13.0 - u_time * 1.3 + v_uv.y * 8.0 + u_seed);
-    float tilt = smoothstep(-0.35, 0.85, wave);
-    float sheen = u_rain * (topRim * (0.14 + 0.12 * tilt) + 0.022 * tilt);
-    col.rgb = min(vec3(col.a), col.rgb + vec3(0.74, 0.86, 0.96) * sheen * col.a);
+    if (u_isMist > 0.5) {
+      // Soft winter frost veil on distant mist wash — no snow lumps.
+      col.rgb = vec3(col.r * 0.86, col.g * 0.90, min(col.a, col.b * 1.08 + 0.025 * col.a));
+      col *= mix(0.85, 0.65, u_snowCover);
+    } else {
+      vec4 dryCol = texture2D(u_dryTex, v_uv);
+      vec3 coolDry = vec3(dryCol.r * 0.92, dryCol.g * 0.94, min(dryCol.a, dryCol.b * 1.07 + 0.022 * dryCol.a));
+      float dLum = dot(dryCol.rgb, vec3(0.299, 0.587, 0.114));
+      float sLum = dot(col.rgb, vec3(0.299, 0.587, 0.114));
+      float whiteness = clamp((sLum - dLum) * 2.2 + clamp(col.a - dryCol.a, 0.0, 1.0) * 1.1, 0.0, 1.0);
+      float effCover = clamp(u_snowCover * (1.0 - u_sprayShed * 0.92), 0.0, 1.0);
+      float ridge = smoothstep(0.10, 0.82, whiteness);
+      float isSnow = smoothstep(0.06, 0.24, whiteness);
+      float snowAmt = smoothstep(0.0, 0.95, effCover * (0.72 + 0.44 * ridge)) * smoothstep(0.0, 0.14, effCover);
+      float settle = mix(0.32 + 0.68 * effCover, snowAmt, isSnow);
+      col = mix(vec4(coolDry, dryCol.a), col, settle);
+    }
+  } else if (u_rain > 0.01 && col.a > 0.015) {
+    // Cool wet overcast ink-jade sheen + dynamic sky rim highlights (clamped strictly inside cell!)
+    vec3 rgb = col.rgb / col.a;
+    vec3 wetRgb = vec3(rgb.r * 0.78, rgb.g * 0.86, min(1.0, rgb.b * 0.96 + 0.02));
+    rgb = mix(rgb, wetRgb, u_rain * (u_isMist > 0.5 ? 0.30 : 0.42));
+    if (u_isMist < 0.5) {
+      vec2 upUv = clamp(v_uv - vec2(0.0, u_texelStep.y * 3.0), u_uvBounds.xy, u_uvBounds.zw);
+      float aboveA = texture2D(u_tex, upUv).a;
+      float topRim = clamp(col.a - aboveA, 0.0, 1.0);
+      float wave = sin(v_worldUv.x * 13.0 - u_time * 1.3 + v_worldUv.y * 8.0 + u_seed);
+      float tilt = smoothstep(-0.35, 0.85, wave);
+      float sheen = u_rain * (topRim * (0.17 + 0.14 * tilt) + 0.026 * tilt);
+      rgb = min(vec3(1.0), rgb + vec3(0.74, 0.86, 0.96) * sheen);
+    }
+    col.rgb = rgb * col.a;
   } else if (u_dusk > 0.5 && col.a > 0.01) {
     vec3 rgb = col.rgb / col.a;
-    float sunAboveA = texture2D(u_tex, clamp(v_uv + vec2(-u_texelStep.x * 3.5, -u_texelStep.y * 2.0), 0.0, 1.0)).a;
-    float sunEdge = clamp(col.a - sunAboveA, 0.0, 1.0);
-    float sunExposure = smoothstep(0.95, 0.10, v_uv.x * 0.72 + v_uv.y * 0.28);
-    float shimmer = 0.55 + 0.45 * sin(u_time * 1.3 + v_uv.x * 5.0 + u_seed);
+    vec2 sunUv = clamp(v_uv + vec2(-u_texelStep.x * 3.5, -u_texelStep.y * 2.0), u_uvBounds.xy, u_uvBounds.zw);
+    float sunEdge = u_isMist > 0.5 ? 0.0 : clamp(col.a - texture2D(u_tex, sunUv).a, 0.0, 1.0);
+    float sunExposure = smoothstep(0.95, 0.08, v_worldUv.x * 0.74 + v_worldUv.y * 0.26);
+    float shimmer = 0.55 + 0.45 * sin(u_time * 1.3 + v_worldUv.x * 5.0 + u_seed);
     vec3 shadowTone = vec3(rgb.r * 0.80 + 0.04, rgb.g * 0.72 + 0.01, rgb.b * 0.76 + 0.05);
     vec3 litTone = mix(shadowTone, vec3(min(1.0, rgb.r * 1.18 + 0.06), min(1.0, rgb.g * 0.98 + 0.02), rgb.b * 0.68), sunExposure * 0.78);
-    vec3 rimGlow = vec3(1.0, 0.74, 0.40) * (sunEdge * (0.26 + 0.16 * shimmer) + 0.055 * shimmer) * sunExposure;
+    vec3 rimGlow = vec3(1.0, 0.74, 0.40) * (sunEdge * (0.28 + 0.16 * shimmer) + 0.055 * shimmer) * sunExposure;
     vec3 subsurface = vec3(0.94, 0.56, 0.22) * (0.10 * sunExposure * shimmer);
     vec3 outRgb = mix(shadowTone, litTone + rimGlow + subsurface, u_lightOn);
     col.rgb = clamp(outRgb, 0.0, 1.0) * col.a;
   } else if (u_night > 0.5 && col.a > 0.01) {
     vec3 rgb = col.rgb / col.a;
-    float moonAboveA = texture2D(u_tex, clamp(v_uv + vec2(-u_texelStep.x * 3.5, -u_texelStep.y * 2.5), 0.0, 1.0)).a;
-    float moonEdge = clamp(col.a - moonAboveA, 0.0, 1.0);
-    float moonExposure = smoothstep(0.96, 0.08, v_uv.x * 0.68 + v_uv.y * 0.40);
-    float glint = 0.55 + 0.45 * sin(u_time * 1.0 + v_uv.x * 4.5 + u_seed);
+    vec2 moonUv = clamp(v_uv + vec2(-u_texelStep.x * 3.5, -u_texelStep.y * 2.5), u_uvBounds.xy, u_uvBounds.zw);
+    float moonEdge = u_isMist > 0.5 ? 0.0 : clamp(col.a - texture2D(u_tex, moonUv).a, 0.0, 1.0);
+    float moonExposure = smoothstep(0.96, 0.08, v_worldUv.x * 0.68 + v_worldUv.y * 0.40);
+    float glint = 0.55 + 0.45 * sin(u_time * 1.0 + v_worldUv.x * 4.5 + u_seed);
     vec3 nightBase = vec3(rgb.r * 0.44 + 0.03, rgb.g * 0.52 + 0.04, rgb.b * 0.68 + 0.09);
     vec3 nightShadow = mix(nightBase, vec3(0.08, 0.14, 0.24), 0.32 * (1.0 - moonExposure));
-    vec3 silverRim = vec3(0.76, 0.88, 0.99) * (moonEdge * (0.30 + 0.20 * glint) + 0.055 * glint) * moonExposure;
+    vec3 silverRim = vec3(0.76, 0.88, 0.99) * (moonEdge * (0.32 + 0.20 * glint) + 0.055 * glint) * moonExposure;
     vec3 coolSheen = vec3(0.46, 0.68, 0.86) * (0.06 * moonExposure);
     vec3 outRgb = mix(nightShadow, nightShadow + silverRim + coolSheen, u_lightOn);
     col.rgb = clamp(outRgb, 0.0, 1.0) * col.a;
   }
-  gl_FragColor = col;
+  gl_FragColor = col * u_alpha;
 }`;
 
-const BAMBOO_BACKBONE_VS = `
+const BAMBOO_MIST_VS = `
+attribute vec2 a_uv;
+uniform vec4 u_rect;
+uniform vec2 u_size;
+uniform float u_sway;
+varying vec2 v_uv;
+varying vec2 v_worldUv;
+void main(){
+  v_uv = a_uv;
+  v_worldUv = a_uv;
+  float free = clamp(1.0 - a_uv.x, 0.0, 1.0);
+  vec2 disp = vec2(u_sway * free * 0.012, u_sway * free * 0.018);
+  vec2 screen = u_rect.xy + (a_uv + disp) * u_rect.zw;
+  gl_Position = vec4(screen.x / u_size.x * 2.0 - 1.0, 1.0 - screen.y / u_size.y * 2.0, 0.0, 1.0);
+}`;
+
+const BAMBOO_CULM_VS = `
 attribute vec2 a_uv;
 uniform vec4 u_rect;
 uniform vec2 u_size;
@@ -131,97 +222,219 @@ uniform float u_archBend;
 uniform float u_lowBend;
 uniform float u_trunkLean;
 varying vec2 v_uv;
+varying vec2 v_worldUv;
 void main(){
   v_uv = a_uv;
   vec2 p = a_uv * u_srcSize;
-  float freeArch = clamp((1460.0 - p.x) / 1140.0, 0.0, 1.0);
-  float wLower = smoothstep(315.0, 465.0, p.y) * smoothstep(1430.0, 1170.0, p.x);
+  float freeArch = clamp((1440.0 - p.x) / 1180.0, 0.0, 1.0);
+  float wLower = smoothstep(340.0, 460.0, p.y) * smoothstep(1440.0, 1220.0, p.x);
   float archY = u_archBend * pow(freeArch, 1.55);
   float archX = -0.00055 * u_archBend * u_archBend * pow(freeArch, 1.4);
-  float freeLow = clamp((p.y - 380.0) / 480.0, 0.0, 1.0);
-  float lowX = -u_lowBend * 0.35 * pow(freeLow, 1.55);
-  float lowY = u_lowBend * 0.55 * pow(freeLow, 1.5);
+  float freeLow = clamp((p.y - 360.0) / 360.0, 0.0, 1.0);
+  float lowX = -u_lowBend * 0.42 * pow(freeLow, 1.50);
+  float lowY = u_lowBend * 0.62 * pow(freeLow, 1.45);
   float sTrunk = clamp((860.0 - p.y) / 860.0, 0.0, 1.0);
   vec2 disp = vec2(
     mix(archX, lowX, wLower) + u_trunkLean * sTrunk * sTrunk,
     mix(archY, lowY, wLower) + abs(u_trunkLean) * 0.06 * sTrunk * sTrunk
   );
-  vec2 screen = u_rect.xy + ((p + disp) / u_srcSize) * u_rect.zw;
+  vec2 worldSrc = p + disp;
+  v_worldUv = clamp(worldSrc / u_srcSize, 0.0, 1.0);
+  vec2 screen = u_rect.xy + v_worldUv * u_rect.zw;
   gl_Position = vec4(screen.x / u_size.x * 2.0 - 1.0, 1.0 - screen.y / u_size.y * 2.0, 0.0, 1.0);
 }`;
 
-// Exact clamped Euler-Bernoulli cantilever kinematics per individual twig:
-// alpha(0) = 0, y_c(0) = 0 (C1-smooth node joint, zero hinge crease), and
-// cross-section offset `b` rotates rigidly perpendicular to the local twig curve
-// (zero Play-Doh blade stretching!).
-const BAMBOO_TWIG_VS = `
+// Level 2 Twig shader: exact 2-mode clamped Euler-Bernoulli cantilever bending
+// PLUS arc-length-preserving lateral aerodynamic leaf-fan drag & tip flutter
+// so left/right & proximal/distal leaves trail, fan, and shimmer instead of swinging as a slab!
+const BAMBOO_SPRIG_VS = `
 attribute vec2 a_local;
 uniform vec4 u_rect;
 uniform vec2 u_size;
 uniform vec2 u_srcSize;
-uniform vec4 u_bbox;       // x0, y0, w, h in source px
-uniform vec2 u_pivot;      // clamped bamboo node in source px
-uniform vec2 u_attach;     // displaced bamboo node on parent backbone in source px
-uniform vec2 u_stemDir;    // unit tangent T (pivot -> tip)
-uniform float u_stemLen;   // length L in source px
-uniform float u_angle;     // fundamental clamped cantilever tip slope (rad)
-uniform float u_angle2;    // 2nd-mode inertia follow-through slope (rad)
+uniform vec4 u_cellPx;        // x, y, w, h in atlas px
+uniform vec2 u_atlasSize;
+uniform vec2 u_pivot;         // stem base in atlas px
+uniform vec2 u_attach;        // live world bamboo node in source px
+uniform vec2 u_stemDir;       // unit tangent T in atlas space (pivot -> tip)
+uniform float u_stemLen;
+uniform float u_halfW;
+uniform float u_scale;
+uniform float u_parentAngle;  // rest angle + cane slope delta (rad)
+uniform float u_angle;        // fundamental cantilever tip slope (rad)
+uniform float u_angle2;       // 2nd-mode inertia follow-through slope (rad)
+uniform float u_vel;          // angular velocity for aerodynamic leaf-fan lag
+uniform float u_flutter;      // live flutter amplitude (0..1)
+uniform highp float u_time;
+uniform float u_seed;
 varying vec2 v_uv;
+varying vec2 v_worldUv;
 void main(){
-  vec2 srcPx = u_bbox.xy + a_local * u_bbox.zw;
-  v_uv = srcPx / u_srcSize;
-  vec2 d = srcPx - u_pivot;
+  vec2 px = u_cellPx.xy + a_local * u_cellPx.zw;
+  v_uv = px / u_atlasSize;
+  vec2 d = px - u_pivot;
   vec2 T = u_stemDir;
   vec2 N = vec2(-T.y, T.x);
   float a = dot(d, T);
   float b = dot(d, N);
   float s = clamp(a / max(u_stemLen, 1.0), 0.0, 1.0);
+  // Clamped Euler-Bernoulli beam: y(0)=0, y'(0)=0 (seamless bamboo node joint!)
   float alpha = u_angle * (1.5 * s - 0.5 * s * s) + u_angle2 * s * (s - 0.55);
   float yc = u_stemLen * (u_angle * (0.75 * s * s - 0.16667 * s * s * s) + u_angle2 * (0.33333 * s * s * s - 0.275 * s * s));
   float xc = a - 0.28 * u_stemLen * u_angle * u_angle * pow(s, 2.2);
-  float ca = cos(alpha), sa = sin(alpha);
-  vec2 worldSrc = u_attach + T * (xc - b * sa) + N * (yc + b * ca);
+  // Arc-length-preserving lateral leaf-fan drag + delicate per-leaf tip flutter!
+  float r = clamp(abs(b) / max(u_halfW, 1.0), 0.0, 1.0);
+  float side = b >= 0.0 ? 1.0 : -1.0;
+  float dragLag = -u_vel * 0.052 * pow(r, 1.25) * (0.40 + 0.60 * s);
+  float fanWave = u_flutter * (
+    0.068 * sin(u_time * 4.6 + s * 5.4 + side * 1.45 + u_seed) +
+    0.036 * sin(u_time * 7.4 - s * 6.8 + u_seed * 1.7)
+  ) * pow(r, 1.2) * (0.32 + 0.68 * s);
+  float localAng = alpha + clamp(dragLag + fanWave, -0.28, 0.28);
+  vec2 localOut = (T * (xc - b * sin(localAng)) + N * (yc + b * cos(localAng))) * u_scale;
+  float cp = cos(u_parentAngle), sp = sin(u_parentAngle);
+  vec2 worldSrc = u_attach + vec2(cp * localOut.x - sp * localOut.y, sp * localOut.x + cp * localOut.y);
+  v_worldUv = clamp(worldSrc / u_srcSize, 0.0, 1.0);
   vec2 screen = u_rect.xy + (worldSrc / u_srcSize) * u_rect.zw;
   gl_Position = vec4(screen.x / u_size.x * 2.0 - 1.0, 1.0 - screen.y / u_size.y * 2.0, 0.0, 1.0);
 }`;
 
+// Level 3 Child Sub-Cluster & Hero Single Lance Leaf shader:
+// Light curved-blade cantilever bending rooted flush at parent twig's live socket.
+const BAMBOO_LEAF_VS = `
+attribute vec2 a_local;
+uniform vec4 u_rect;
+uniform vec2 u_size;
+uniform vec2 u_srcSize;
+uniform vec4 u_cellPx;
+uniform vec2 u_atlasSize;
+uniform vec2 u_pivot;
+uniform vec2 u_attach;
+uniform vec2 u_stemDir;
+uniform float u_stemLen;
+uniform float u_halfW;
+uniform float u_scale;
+uniform float u_parentAngle;
+uniform float u_angle;
+uniform float u_flutter;
+uniform highp float u_time;
+uniform float u_seed;
+varying vec2 v_uv;
+varying vec2 v_worldUv;
+void main(){
+  vec2 px = u_cellPx.xy + a_local * u_cellPx.zw;
+  v_uv = px / u_atlasSize;
+  vec2 d = px - u_pivot;
+  vec2 T = u_stemDir;
+  vec2 N = vec2(-T.y, T.x);
+  float a = dot(d, T);
+  float b = dot(d, N);
+  float s = clamp(a / max(u_stemLen, 1.0), 0.0, 1.0);
+  float r = clamp(abs(b) / max(u_halfW, 1.0), 0.0, 1.0);
+  float bend = u_angle * (1.35 * s - 0.35 * s * s);
+  float flutter = u_flutter * 0.055 * sin(u_time * 6.2 + s * 4.5 + u_seed) * s * (0.4 + 0.6 * r);
+  float ang = bend + flutter;
+  float yc = u_stemLen * u_angle * (0.675 * s * s - 0.1167 * s * s * s);
+  float xc = a - 0.22 * u_stemLen * u_angle * u_angle * s * s;
+  vec2 localOut = (T * (xc - b * sin(ang)) + N * (yc + b * cos(ang))) * u_scale;
+  float cp = cos(u_parentAngle), sp = sin(u_parentAngle);
+  vec2 worldSrc = u_attach + vec2(cp * localOut.x - sp * localOut.y, sp * localOut.x + cp * localOut.y);
+  v_worldUv = clamp(worldSrc / u_srcSize, 0.0, 1.0);
+  vec2 screen = u_rect.xy + (worldSrc / u_srcSize) * u_rect.zw;
+  gl_Position = vec4(screen.x / u_size.x * 2.0 - 1.0, 1.0 - screen.y / u_size.y * 2.0, 0.0, 1.0);
+}`;
+
+function computeDir(def) {
+  const dx = def.tip[0] - def.pivot[0];
+  const dy = def.tip[1] - def.pivot[1];
+  const len = Math.max(1, Math.hypot(dx, dy));
+  const Tx = dx / len, Ty = dy / len;
+  return { Tx, Ty, Nx: -Ty, Ny: Tx, len };
+}
+
 function createBambooRig(gl) {
-  const leafKeys = ['leafRed', 'leafGold', 'leafAmber'];
-  const twigs = bambooTwigDefs.map((def, index) => {
-    const [px, py] = def.pivot;
-    const [tx, ty] = def.tip;
-    const dx = tx - px, dy = ty - py;
-    const len = Math.hypot(dx, dy);
-    const ux = dx / len, uy = dy / len;
+  // Build Level 2 Twig objects
+  const twigs = bambooTwigPlacements.map((p, index) => {
+    const def = bambooSprigDefs[p.sprig];
+    const dir = computeDir(def);
     return {
-      ...def,
+      ...p,
       index,
-      layer: 2,
-      stemDir: [ux, uy],
-      stemNorm: [-uy, ux],
-      stemLen: len,
-      freeX: clamp(1 - px / 1460, 0, 1),
-      // Poised air-damped bamboo springs: smooth yield + 1 soft settle, zero mechanical rattle!
-      w1: 2.9 + (index % 4) * 0.28,
-      z1: 0.68 + (index % 3) * 0.035,
-      w2: 5.8 + (index % 4) * 0.35,
+      def,
+      ...dir,
+      freeX: clamp(1 - p.attach[0] / 1440, 0, 1),
+      w1: 2.9 + (index % 4) * 0.26,
+      z1: 0.65 + (index % 3) * 0.032,
+      w2: 5.6 + (index % 4) * 0.36,
       z2: 0.66 + (index % 3) * 0.025,
-      phase: index * 1.97,
-      angle: 0, vel: 0,
+      phase: index * 1.93,
+      angleDyn: 0, vel: 0, prevVel: 0, acc: 0,
       angle2: 0, vel2: 0,
       windAngle: 0,
-      worldAngle: 0,
+      parentAngle: p.angle,
+      worldAngle: p.angle,
+      flutter: 0.14,
       snowShed: 0,
-      liveX: px, liveY: py,
-      tipX: tx, tipY: ty,
+      liveX: p.attach[0], liveY: p.attach[1],
+      tipX: p.attach[0], tipY: p.attach[1],
       tipVx: 0, tipVy: 0,
-      leafKey: leafKeys[index % 3],
-      sprite: bambooAtlasLeaves[leafKeys[index % 3]],
-      sx: 0.165, sy: 0.165,
     };
   });
 
-  // Whisper-subtle sympathetic backbone reaction (stays rock-steady during mouse brushing).
+  // Build Level 3 Child Sub-Clusters
+  const subs = bambooSubPlacements.map((p, index) => {
+    const def = bambooSubDefs[p.sub];
+    const dir = computeDir(def);
+    const parent = twigs[p.twig];
+    const sock = parent.def.sockets[p.socket];
+    return {
+      ...p,
+      index,
+      def,
+      ...dir,
+      la: sock[0], lb: sock[1],
+      w: 4.3 + (index % 4) * 0.34,
+      z: 0.56 + (index % 3) * 0.032,
+      phase: index * 2.41 + 0.7,
+      angleDyn: 0, vel: 0,
+      windAngle: 0,
+      parentAngle: parent.angle + p.angle,
+      flutter: 0.18,
+      snowShed: 0,
+      liveX: parent.liveX, liveY: parent.liveY,
+      tipX: parent.tipX, tipY: parent.tipY,
+    };
+  });
+
+  // Build Level 3 Detachable Hero Single Lance Leaves
+  const heroLeaves = bambooHeroPlacements.map((p, index) => {
+    const def = bambooLeafDefs[p.leaf];
+    const dir = computeDir(def);
+    const parent = twigs[p.twig];
+    return {
+      ...p,
+      index,
+      def,
+      ...dir,
+      la: p.la * parent.len,
+      lb: p.lb,
+      w: 5.4 + (index % 4) * 0.42,
+      z: 0.50 + (index % 3) * 0.034,
+      phase: index * 1.67 + 1.3,
+      angleDyn: 0, vel: 0,
+      windAngle: 0,
+      parentAngle: parent.angle + p.angle,
+      worldAngle: parent.angle + p.angle,
+      flutter: 0.22,
+      snowShed: 0,
+      detachedAt: -Infinity, // ms timestamp (performance.now()) when leaf physically detached
+      liveX: parent.liveX, liveY: parent.liveY,
+      tipX: parent.tipX, tipY: parent.tipY,
+      tipVx: 0, tipVy: 0,
+    };
+  });
+
+  // Cane dynamic reaction springs
   let reactArch = 0, reactArchV = 0;
   let reactLow = 0, reactLowV = 0;
   let reactTrunk = 0, reactTrunkV = 0;
@@ -235,50 +448,108 @@ function createBambooRig(gl) {
   let lastRelease = -Infinity;
   let swipeWork = 0, lastHit = -Infinity, lastTwig = -1;
 
-  function evalTwigPoint(t, px, py) {
-    const dx = px - t.pivot[0], dy = py - t.pivot[1];
-    const [Tx, Ty] = t.stemDir;
-    const [Nx, Ny] = t.stemNorm;
-    const a = dx * Tx + dy * Ty;
-    const b = dx * Nx + dy * Ny;
-    const L = t.stemLen;
-    const s = clamp(a / L, 0, 1);
-    const totalAng = t.angle + t.windAngle;
-    const alpha = totalAng * (1.5 * s - 0.5 * s * s) + t.angle2 * s * (s - 0.55);
-    const yc = L * (totalAng * (0.75 * s * s - 0.16667 * s * s * s) + t.angle2 * (0.33333 * s * s * s - 0.275 * s * s));
-    const xc = a - 0.28 * L * totalAng * totalAng * Math.pow(s, 2.2);
+  // Evaluate any point (a, b) in a twig's local atlas frame -> live source pixel + local tangent angle
+  function evalTwigLocal(tw, a, b, includeScale = true) {
+    const s = clamp(a / tw.len, 0, 1);
+    const totalAng = tw.angleDyn + tw.windAngle;
+    const alpha = totalAng * (1.5 * s - 0.5 * s * s) + tw.angle2 * s * (s - 0.55);
+    const yc = tw.len * (totalAng * (0.75 * s * s - 0.16667 * s * s * s) + tw.angle2 * (0.33333 * s * s * s - 0.275 * s * s));
+    const xc = a - 0.28 * tw.len * totalAng * totalAng * Math.pow(s, 2.2);
     const ca = Math.cos(alpha), sa = Math.sin(alpha);
-    return [
-      t.liveX + Tx * (xc - b * sa) + Nx * (yc + b * ca),
-      t.liveY + Ty * (xc - b * sa) + Ny * (yc + b * ca),
-    ];
+    const sc = includeScale ? tw.scale : 1;
+    const lx = (tw.Tx * (xc - b * sa) + tw.Nx * (yc + b * ca)) * sc;
+    const ly = (tw.Ty * (xc - b * sa) + tw.Ny * (yc + b * ca)) * sc;
+    const cp = Math.cos(tw.parentAngle), sp = Math.sin(tw.parentAngle);
+    return {
+      x: tw.liveX + cp * lx - sp * ly,
+      y: tw.liveY + sp * lx + cp * ly,
+      slope: alpha,
+    };
   }
 
-  function updateTwigPose(t, elapsed, windFn, weatherFn, pointerWindFn, intensity, leafAmt, reduceMotion) {
-    const prevTx = t.tipX, prevTy = t.tipY;
-    const [bdx, bdy] = evalBackboneDisp(t.pivot[0], t.pivot[1], curArchBend, curLowBend, curTrunkLean);
-    t.liveX = t.pivot[0] + bdx;
-    t.liveY = t.pivot[1] + bdy;
+  function evalLeafTip(item) {
+    const totalAng = item.angleDyn + item.windAngle;
+    const yc = item.len * totalAng * (0.675 - 0.1167);
+    const xc = item.len * (1 - 0.22 * totalAng * totalAng);
+    const lx = (item.Tx * xc + item.Nx * yc) * item.scale;
+    const ly = (item.Ty * xc + item.Ny * yc) * item.scale;
+    const cp = Math.cos(item.parentAngle), sp = Math.sin(item.parentAngle);
+    return [item.liveX + cp * lx - sp * ly, item.liveY + sp * lx + cp * ly];
+  }
 
-    const lag = t.parent === 'arch' ? 0.04 + t.freeX * 0.06 : 0.10;
-    const xNorm = t.pivot[0] / bambooSourceW;
-    const wForce = windFn ? windFn(elapsed - lag, 2, xNorm) : 0;
-    const pForce = pointerWindFn ? pointerWindFn(elapsed - lag, xNorm) : 0;
-    const force = wForce + pForce;
-    const droop = weatherFn ? clamp(weatherFn(elapsed - lag), 0, 1) * 0.045 * intensity : 0;
+  function updateHierarchy(elapsed, windFn, weatherFn, pointerWindFn, intensity, leafAmt, reduceMotion) {
     const weight = reduceMotion ? 0.29 : 1;
-    // Direct wind onto twig's downward-side normal (+N when pointing left-down).
-    const sign = t.stemNorm[1] >= 0 ? 1 : -1;
-    const rustle = (0.008 + 0.014 * t.freeX) * Math.sin(elapsed * (2.0 + (t.index % 4) * 0.4) + t.phase) * clamp(Math.abs(force) * 2.2, 0, 1) * leafAmt;
-    t.windAngle = ((force * 0.14 * (0.55 + 0.55 * t.freeX) * intensity + droop) * sign + rustle) * weight;
-    t.worldAngle = t.angle + t.windAngle;
+    // Level 2 Twigs
+    for (const tw of twigs) {
+      const prevTx = tw.tipX, prevTy = tw.tipY;
+      const [bdx, bdy] = evalCaneDisp(tw.attach[0], tw.attach[1], curArchBend, curLowBend, curTrunkLean);
+      tw.liveX = tw.attach[0] + bdx;
+      tw.liveY = tw.attach[1] + bdy;
+      const caneSlope = evalCaneSlope(tw.attach[0], tw.attach[1], tw.parent, curArchBend, curLowBend, curTrunkLean);
+      tw.parentAngle = tw.angle + caneSlope;
 
-    const [tx, ty] = evalTwigPoint(t, t.tip[0], t.tip[1]);
-    t.tipX = tx;
-    t.tipY = ty;
-    t.tipVx = clamp((t.tipX - prevTx) * 30, -80, 80);
-    t.tipVy = clamp((t.tipY - prevTy) * 30, -80, 80);
+      const lag = tw.parent === 'arch' ? 0.04 + tw.freeX * 0.06 : 0.10;
+      const xNorm = tw.attach[0] / bambooSourceW;
+      const wForce = windFn ? windFn(elapsed - lag, 2, xNorm) : 0;
+      const pForce = pointerWindFn ? pointerWindFn(elapsed - lag, xNorm) : 0;
+      const force = wForce + pForce;
+      const droop = weatherFn ? clamp(weatherFn(elapsed - lag), 0, 1) * 0.048 * intensity : 0;
+      const sign = tw.parent === 'culm' ? 0.45 : (tw.Ny >= 0 ? 1 : -1);
+      const rustle = (0.008 + 0.014 * tw.freeX) * Math.sin(elapsed * (2.1 + (tw.index % 4) * 0.4) + tw.phase) * clamp(Math.abs(force) * 2.2, 0, 1) * leafAmt;
+      tw.windAngle = ((force * 0.16 * (0.55 + 0.55 * tw.freeX) * intensity + droop) * sign + rustle) * weight;
+      tw.worldAngle = tw.parentAngle + tw.angleDyn + tw.windAngle;
+
+      // Live flutter activates purely from real wind force & twig motion so untouched calm stays crisp.
+      const motion = Math.abs(tw.vel) * 0.55 + Math.abs(tw.vel2) * 0.45 + Math.abs(force) * 1.6;
+      tw.flutter = clamp(motion * 0.72 * leafAmt, 0, 1.35) * weight;
+
+      const tip = evalTwigLocal(tw, tw.len, 0);
+      tw.tipX = tip.x;
+      tw.tipY = tip.y;
+      tw.tipVx = clamp((tw.tipX - prevTx) * 30, -90, 90);
+      tw.tipVy = clamp((tw.tipY - prevTy) * 30, -90, 90);
+    }
+
+    // Level 3 Child Sub-Clusters
+    for (const sb of subs) {
+      const tw = twigs[sb.twig];
+      const pt = evalTwigLocal(tw, sb.la, sb.lb);
+      sb.liveX = pt.x;
+      sb.liveY = pt.y;
+      sb.parentAngle = tw.parentAngle + pt.slope + sb.angle;
+      const lag = 0.08 + sb.index * 0.01;
+      const xNorm = sb.liveX / bambooSourceW;
+      const wForce = windFn ? windFn(elapsed - lag, 3, xNorm) : 0;
+      const pForce = pointerWindFn ? pointerWindFn(elapsed - lag, xNorm) : 0;
+      const force = wForce + pForce;
+      sb.windAngle = (force * 0.10 * intensity + Math.sin(elapsed * 3.1 + sb.phase) * 0.025 * Math.abs(force) * leafAmt) * weight;
+      sb.flutter = clamp((tw.flutter * 1.15 + Math.abs(sb.vel) * 0.50 * leafAmt), 0, 1.45) * weight;
+      [sb.tipX, sb.tipY] = evalLeafTip(sb);
+    }
+
+    // Level 3 Detachable Hero Single Lance Leaves
+    for (const hl of heroLeaves) {
+      const tw = twigs[hl.twig];
+      const prevX = hl.tipX, prevY = hl.tipY;
+      const pt = evalTwigLocal(tw, hl.la, hl.lb);
+      hl.liveX = pt.x;
+      hl.liveY = pt.y;
+      hl.parentAngle = tw.parentAngle + pt.slope + hl.angle;
+      const xNorm = hl.liveX / bambooSourceW;
+      const wForce = windFn ? windFn(elapsed - 0.10, 3, xNorm) : 0;
+      const pForce = pointerWindFn ? pointerWindFn(elapsed - 0.10, xNorm) : 0;
+      const force = wForce + pForce;
+      hl.windAngle = (force * 0.12 * intensity + Math.sin(elapsed * 3.9 + hl.phase) * 0.038 * Math.abs(force) * leafAmt) * weight;
+      hl.worldAngle = hl.parentAngle + hl.angleDyn + hl.windAngle;
+      hl.flutter = clamp((tw.flutter * 1.25 + Math.abs(hl.vel) * 0.55 * leafAmt), 0, 1.50) * weight;
+      [hl.tipX, hl.tipY] = evalLeafTip(hl);
+      hl.tipVx = clamp((hl.tipX - prevX) * 30, -100, 100);
+      hl.tipVy = clamp((hl.tipY - prevY) * 30, -100, 100);
+    }
   }
+
+  // Initialize exact rest-pose tip positions immediately for drip sites & hit testing
+  updateHierarchy(0, null, null, null, 0, 1, false);
 
   function distToSegment(px, py, x1, y1, x2, y2) {
     const dx = x2 - x1, dy = y2 - y1;
@@ -287,7 +558,19 @@ function createBambooRig(gl) {
     return [Math.hypot(px - (x1 + s * dx), py - (y1 + s * dy)), s];
   }
 
-  function move(clientX, clientY, time, scene, hitFn, recordSnow = false) {
+  function isLeafAttached(hl, nowMs) {
+    const ageSec = (nowMs - hl.detachedAt) / 1000;
+    return !Number.isFinite(ageSec) || ageSec >= 5.15;
+  }
+
+  function leafRegrowthScale(hl, nowMs) {
+    const ageSec = (nowMs - hl.detachedAt) / 1000;
+    if (!Number.isFinite(ageSec) || ageSec >= 5.15 + 2.4) return 1;
+    if (ageSec < 5.15) return 0;
+    return smooth((ageSec - 5.15) / 2.4);
+  }
+
+  function move(clientX, clientY, time, scene, _hitFn, recordSnow = false) {
     const old = previous;
     if (old && time - old.time <= 150 && Math.hypot(clientX - old.x, clientY - old.y) < 1.5) return false;
     previous = { x: clientX, y: clientY, time };
@@ -295,152 +578,240 @@ function createBambooRig(gl) {
     const dx = clientX - old.x, dy = clientY - old.y;
     const distance = Math.hypot(dx, dy);
     const sy = scene.y || 0;
-    if (distance > 170 || Math.min(clientY, old.y) > sy + scene.height + 24) return false;
+    if (distance > 180 || Math.min(clientY, old.y) > sy + scene.height + 24) return false;
 
     const u = (clientX - scene.x) / scene.w * bambooSourceW;
     const v = (clientY - sy) / scene.h * bambooSourceH;
     const ou = (old.x - scene.x) / scene.w * bambooSourceW;
     const ov = (old.y - sy) / scene.h * bambooSourceH;
-    if (Math.max(u, ou) < 0 || Math.min(u, ou) > bambooSourceW || Math.max(v, ov) < 0 || Math.min(v, ov) > bambooSourceH) return false;
+    if (Math.max(u, ou) < -20 || Math.min(u, ou) > bambooSourceW + 20 || Math.max(v, ov) < -20 || Math.min(v, ov) > bambooSourceH + 20) return false;
 
     const midX = (u + ou) * 0.5, midY = (v + ov) * 0.5;
-    // Check actual painted alpha near the cursor so empty sky never ghosts.
-    if (hitFn && !hitFn(clamp(u / bambooSourceW, 0, 1), clamp(v / bambooSourceH, 0, 1)) &&
-        !hitFn(clamp(midX / bambooSourceW, 0, 1), clamp(midY / bambooSourceH, 0, 1))) {
-      return false;
-    }
-
     const dux = u - ou, duy = v - ov;
     const duLen = Math.max(1, Math.hypot(dux, duy));
     const dtMs = Math.max(time - old.time, 9);
     const speed = distance / dtMs;
-    const swipeGain = clamp(distance / 30, 0.25, 1.0) * (0.58 + 0.62 * smooth(speed / 0.85));
+    const swipeGain = clamp(distance / 28, 0.28, 1.0) * (0.60 + 0.65 * smooth(speed / 0.80));
 
-    // Find ONLY the specific individual twig(s) under the cursor!
-    let bestTwig = null, bestScore = 0;
-    const hits = [];
-    for (const t of twigs) {
-      const [dist, sHit] = distToSegment(midX, midY, t.liveX, t.liveY, t.tipX, t.tipY);
-      const radius = 68 + Math.min(26, t.stemLen * 0.10);
-      if (dist > radius) continue;
-      // Score strongly favors the twig whose live stem is closest to cursor.
-      const proximity = 1 - dist / radius;
-      const score = proximity * (0.45 + 0.55 * sHit);
-      hits.push({ t, dist, sHit, score });
-      if (score > bestScore) { bestScore = score; bestTwig = t; }
+    let anyHit = false;
+    const nowMs = performance.now();
+
+    // 1. Direct crisp local brush on Level 3 Hero Tip Leaves
+    for (const hl of heroLeaves) {
+      if (!isLeafAttached(hl, nowMs)) continue;
+      const [dist, sHit] = distToSegment(midX, midY, hl.liveX, hl.liveY, hl.tipX, hl.tipY);
+      if (dist > 46) continue;
+      const w = (1 - dist / 46) * (0.45 + 0.55 * sHit);
+      const nx = -Math.sin(hl.worldAngle), ny = Math.cos(hl.worldAngle);
+      const dirDot = (dux * nx + duy * ny) / duLen;
+      const imp = clamp((Math.abs(dirDot) > 0.15 ? dirDot : (dux >= 0 ? -0.35 : 0.35)) * swipeGain * 3.8 * w, -3.2, 3.2);
+      hl.vel = clamp(hl.vel + imp, -4.5, 4.5);
+      anyHit = true;
     }
-    if (!hits.length || !bestTwig) return false;
 
-    // Apply primary impulse to the directly brushed twig; secondary twigs only if very close.
-    for (const h of hits) {
-      const { t, sHit, score } = h;
-      const weight = t === bestTwig ? 1.0 : Math.min(0.45, score / Math.max(0.01, bestScore) * 0.40);
-      const [Nx, Ny] = t.stemNorm;
-      const [Tx, Ty] = t.stemDir;
-      const nDot = (dux * Nx + duy * Ny) / duLen;
-      const tDot = (dux * Tx + duy * Ty) / duLen;
-      // Gentle parting push when gliding almost straight along a twig stem.
-      let driveN = nDot;
-      if (Math.abs(nDot) < 0.22) {
-        const side = (midX - t.liveX) * Ty - (midY - t.liveY) * Tx;
-        driveN += (side >= 0 ? -1 : 1) * (0.22 - Math.abs(nDot)) * 1.15;
+    // 2. Direct lively brush on Level 3 Child Sub-Clusters
+    for (const sb of subs) {
+      const [dist, sHit] = distToSegment(midX, midY, sb.liveX, sb.liveY, sb.tipX, sb.tipY);
+      if (dist > 64) continue;
+      const w = (1 - dist / 64) * (0.40 + 0.60 * sHit);
+      const cp = Math.cos(sb.parentAngle), sp = Math.sin(sb.parentAngle);
+      const wNx = cp * sb.Nx - sp * sb.Ny;
+      const wNy = sp * sb.Nx + cp * sb.Ny;
+      const nDot = (dux * wNx + duy * wNy) / duLen;
+      const imp = clamp((Math.abs(nDot) > 0.16 ? nDot : (dux >= 0 ? -0.30 : 0.30)) * swipeGain * 3.1 * w, -2.6, 2.6);
+      sb.vel = clamp(sb.vel + imp, -3.8, 3.8);
+      if (recordSnow && Math.abs(imp) > 0.25) {
+        sb.snowShed = clamp(sb.snowShed + Math.abs(imp) * 0.35, 0, 0.94);
       }
-      const lever = 0.45 + 0.55 * Math.max(0.2, sHit);
-      const imp = clamp(driveN * swipeGain * lever * 2.15 * weight, -1.65, 1.65);
-      t.vel = clamp(t.vel + imp, -2.5, 2.5);
-      // Opposite-signed 2nd-mode impulse at mid-span creates genuine tip inertia lag!
-      const mode2Factor = sHit < 0.65 ? -0.58 : 0.35;
-      t.vel2 = clamp(t.vel2 + imp * mode2Factor, -1.25, 1.25);
+      anyHit = true;
+    }
 
-      // Whisper-tiny sympathetic reaction on parent backbone (never whole-tree wobble!).
-      if (t === bestTwig) {
-        if (t.parent === 'arch') reactArchV = clamp(reactArchV + duy / duLen * swipeGain * 6.5, -18, 18);
-        else reactLowV = clamp(reactLowV + dux / duLen * swipeGain * 5.0, -14, 14);
-        reactTrunkV = clamp(reactTrunkV + dux / duLen * swipeGain * 2.2, -6, 6);
-      }
+    // 3. Lever-arm Euler-Bernoulli brush on Level 2 Twigs (strongest on the closest brushed twig)
+    let bestTwig = null, bestScore = 0;
+    const twigHits = [];
+    for (const tw of twigs) {
+      const [dist, sHit] = distToSegment(midX, midY, tw.liveX, tw.liveY, tw.tipX, tw.tipY);
+      const radius = 84 + Math.min(28, tw.len * tw.scale * 0.12);
+      if (dist > radius) continue;
+      const score = (1 - dist / radius) * (0.40 + 0.60 * sHit);
+      twigHits.push({ tw, sHit, score });
+      if (score > bestScore) { bestScore = score; bestTwig = tw; }
+    }
+    if (twigHits.length && bestTwig) {
+      anyHit = true;
+      for (const h of twigHits) {
+        const { tw, sHit, score } = h;
+        const w = tw === bestTwig ? 1.0 : Math.min(0.45, score / Math.max(0.01, bestScore) * 0.40);
+        const cp = Math.cos(tw.parentAngle), sp = Math.sin(tw.parentAngle);
+        const wTx = cp * tw.Tx - sp * tw.Ty;
+        const wTy = sp * tw.Tx + cp * tw.Ty;
+        const wNx = cp * tw.Nx - sp * tw.Ny;
+        const wNy = sp * tw.Nx + cp * tw.Ny;
+        let driveN = (dux * wNx + duy * wNy) / duLen;
+        if (Math.abs(driveN) < 0.22) {
+          const side = (midX - tw.liveX) * wTy - (midY - tw.liveY) * wTx;
+          driveN += (side >= 0 ? -1 : 1) * (0.22 - Math.abs(driveN)) * 1.15;
+        }
+        const lever = 0.35 + 0.65 * Math.max(0.18, sHit);
+        const imp = clamp(driveN * swipeGain * lever * 2.35 * w, -1.75, 1.75);
+        tw.vel = clamp(tw.vel + imp, -2.6, 2.6);
+        const mode2Factor = sHit < 0.65 ? -0.62 : 0.36;
+        tw.vel2 = clamp(tw.vel2 + imp * mode2Factor, -1.45, 1.45);
 
-      if (recordSnow) {
-        const shake = clamp(Math.abs(imp) * 0.58 + swipeGain * 0.24 * weight, 0, 0.92);
-        if (shake > 0.14) {
-          t.snowShed = clamp(t.snowShed + shake * 0.62, 0, 0.94);
-          if (t === bestTwig && shake > 0.20 && time - lastSnowBurst > 105) {
-            snowBursts.push({
-              u: clamp(mix(t.liveX, t.tipX, 0.65) / bambooSourceW, 0, 1),
-              v: clamp(mix(t.liveY, t.tipY, 0.65) / bambooSourceH, 0, 1),
-              vx: clamp(dx / dtMs * 40, -90, 90),
-              vy: clamp(dy / dtMs * 30, -45, 78),
-              power: shake,
-            });
-            if (snowBursts.length > 14) snowBursts.shift();
-            lastSnowBurst = time;
+        // Proportional fishing-rod cane reaction on parent bamboo cane
+        if (tw === bestTwig) {
+          if (tw.parent === 'arch') reactArchV = clamp(reactArchV + duy / duLen * swipeGain * 9.5, -24, 24);
+          else if (tw.parent === 'lower') reactLowV = clamp(reactLowV + dux / duLen * swipeGain * 7.5, -20, 20);
+          reactTrunkV = clamp(reactTrunkV + dux / duLen * swipeGain * 2.5, -6, 6);
+        }
+
+        if (recordSnow) {
+          const shake = clamp(Math.abs(imp) * 0.62 + swipeGain * 0.26 * w, 0, 0.94);
+          if (shake > 0.14) {
+            tw.snowShed = clamp(tw.snowShed + shake * 0.65, 0, 0.94);
+            if (tw === bestTwig && shake > 0.20 && time - lastSnowBurst > 95) {
+              snowBursts.push({
+                u: clamp(mix(tw.liveX, tw.tipX, 0.68) / bambooSourceW, 0, 1),
+                v: clamp(mix(tw.liveY, tw.tipY, 0.68) / bambooSourceH, 0, 1),
+                vx: clamp(dx / dtMs * 42, -95, 95),
+                vy: clamp(dy / dtMs * 32, -45, 82),
+                power: shake,
+              });
+              if (snowBursts.length > 16) snowBursts.shift();
+              lastSnowBurst = time;
+            }
           }
         }
       }
-    }
 
-    // Subtle 10% sympathetic sway only to immediate neighbor twigs on the same parent cane.
-    for (const other of twigs) {
-      if (other === bestTwig || other.parent !== bestTwig.parent) continue;
-      const d = Math.hypot(other.pivot[0] - bestTwig.pivot[0], other.pivot[1] - bestTwig.pivot[1]);
-      if (d < 160) {
-        const share = (1 - d / 160) * 0.10;
-        other.vel = clamp(other.vel + bestTwig.vel * share, -2.5, 2.5);
+      // Queue real physical leaf detachment from closest attached Hero Tip Leaf on brisk flick
+      const dtHit = time - lastHit;
+      swipeWork = (bestTwig.index === lastTwig && dtHit < 280 ? swipeWork * Math.exp(-dtHit / 420) : 0) + swipeGain * smooth((speed - 0.30) / 0.72);
+      lastHit = time;
+      lastTwig = bestTwig.index;
+      if (swipeWork > 1.05 && time - lastRelease > 2200) {
+        queuedRelease = { twigIdx: bestTwig.index, direction: dx >= 0 ? 1 : -1, time: time + 45 };
+        lastRelease = time;
+        swipeWork = 0;
       }
     }
 
-    const elapsed = time - lastHit;
-    swipeWork = (bestTwig.index === lastTwig && elapsed < 260 ? swipeWork * Math.exp(-elapsed / 420) : 0) + swipeGain * smooth((speed - 0.36) / 0.8);
-    lastHit = time;
-    lastTwig = bestTwig.index;
-    if (swipeWork > 1.35 && time - lastRelease > 3600) {
-      queuedRelease = { tipIdx: bestTwig.index, direction: dx >= 0 ? 1 : -1, time: time + 65 };
-      lastRelease = time;
-      swipeWork = 0;
-    }
-    active = true;
-    return true;
+    if (anyHit) active = true;
+    return anyHit;
   }
 
   function step(dt) {
     active = false;
-    // Whisper backbone reaction springs
-    reactArchV -= (reactArch * 2.5 * 2.5 + reactArchV * 2 * 0.78 * 2.5) * dt;
-    reactArch = clamp(reactArch + reactArchV * dt, -5.0, 5.0);
+    // Level 1 Cane reaction springs
+    reactArchV -= (reactArch * 2.4 * 2.4 + reactArchV * 2 * 0.78 * 2.4) * dt;
+    reactArch = clamp(reactArch + reactArchV * dt, -9.0, 9.0);
     if (Math.abs(reactArch) < 0.02 && Math.abs(reactArchV) < 0.1) reactArch = reactArchV = 0;
 
-    reactLowV -= (reactLow * 2.8 * 2.8 + reactLowV * 2 * 0.78 * 2.8) * dt;
-    reactLow = clamp(reactLow + reactLowV * dt, -4.0, 4.0);
+    reactLowV -= (reactLow * 2.6 * 2.6 + reactLowV * 2 * 0.78 * 2.6) * dt;
+    reactLow = clamp(reactLow + reactLowV * dt, -7.0, 7.0);
     if (Math.abs(reactLow) < 0.02 && Math.abs(reactLowV) < 0.1) reactLow = reactLowV = 0;
 
-    reactTrunkV -= (reactTrunk * 2.0 * 2.0 + reactTrunkV * 2 * 0.80 * 2.0) * dt;
-    reactTrunk = clamp(reactTrunk + reactTrunkV * dt, -2.0, 2.0);
+    reactTrunkV -= (reactTrunk * 2.0 * 2.0 + reactTrunkV * 2 * 0.82 * 2.0) * dt;
+    reactTrunk = clamp(reactTrunk + reactTrunkV * dt, -2.5, 2.5);
     if (Math.abs(reactTrunk) < 0.01 && Math.abs(reactTrunkV) < 0.05) reactTrunk = reactTrunkV = 0;
-
     if (reactArch || reactArchV || reactLow || reactLowV || reactTrunk || reactTrunkV) active = true;
 
-    for (const t of twigs) {
-      t.vel -= (t.angle * t.w1 * t.w1 + t.vel * 2 * t.z1 * t.w1) * dt;
-      t.angle = clamp(t.angle + t.vel * dt, -0.36, 0.36);
-      if (Math.abs(t.angle) < 0.0004 && Math.abs(t.vel) < 0.003) t.angle = t.vel = 0;
+    // Level 2 Twigs (record acceleration to drive inertial whip into Level 3!)
+    for (const tw of twigs) {
+      tw.prevVel = tw.vel;
+      tw.vel -= (tw.angleDyn * tw.w1 * tw.w1 + tw.vel * 2 * tw.z1 * tw.w1) * dt;
+      tw.acc = (tw.vel - tw.prevVel) / Math.max(dt, 1e-4);
+      tw.angleDyn = clamp(tw.angleDyn + tw.vel * dt, -0.38, 0.38);
+      if (Math.abs(tw.angleDyn) < 0.0004 && Math.abs(tw.vel) < 0.003) tw.angleDyn = tw.vel = tw.acc = 0;
 
-      t.vel2 -= (t.angle2 * t.w2 * t.w2 + t.vel2 * 2 * t.z2 * t.w2) * dt;
-      t.angle2 = clamp(t.angle2 + t.vel2 * dt, -0.18, 0.18);
-      if (Math.abs(t.angle2) < 0.0004 && Math.abs(t.vel2) < 0.003) t.angle2 = t.vel2 = 0;
+      tw.vel2 -= (tw.angle2 * tw.w2 * tw.w2 + tw.vel2 * 2 * tw.z2 * tw.w2) * dt;
+      tw.angle2 = clamp(tw.angle2 + tw.vel2 * dt, -0.20, 0.20);
+      if (Math.abs(tw.angle2) < 0.0004 && Math.abs(tw.vel2) < 0.003) tw.angle2 = tw.vel2 = 0;
 
-      if (t.angle || t.vel || t.angle2 || t.vel2) active = true;
+      if (tw.angleDyn || tw.vel || tw.angle2 || tw.vel2) active = true;
+    }
+
+    // Level 3 Child Sub-Clusters (lighter, livelier petiole spring + inertial whip from parent twig!)
+    for (const sb of subs) {
+      const tw = twigs[sb.twig];
+      const inertia = -tw.acc * 0.20;
+      sb.vel += (inertia - (sb.angleDyn * sb.w * sb.w + sb.vel * 2 * sb.z * sb.w)) * dt;
+      sb.angleDyn = clamp(sb.angleDyn + sb.vel * dt, -0.46, 0.46);
+      if (Math.abs(sb.angleDyn) < 0.0005 && Math.abs(sb.vel) < 0.004) sb.angleDyn = sb.vel = 0;
+      if (sb.angleDyn || sb.vel) active = true;
+    }
+
+    // Level 3 Hero Single Lance Leaves (fastest fluttering response + inertial whip!)
+    const nowMs = performance.now();
+    for (const hl of heroLeaves) {
+      const tw = twigs[hl.twig];
+      const inertia = -tw.acc * 0.24;
+      hl.vel += (inertia - (hl.angleDyn * hl.w * hl.w + hl.vel * 2 * hl.z * hl.w)) * dt;
+      hl.angleDyn = clamp(hl.angleDyn + hl.vel * dt, -0.52, 0.52);
+      if (Math.abs(hl.angleDyn) < 0.0005 && Math.abs(hl.vel) < 0.004) hl.angleDyn = hl.vel = 0;
+      if (hl.angleDyn || hl.vel) active = true;
+      if (Number.isFinite(hl.detachedAt)) {
+        const ageSec = (nowMs - hl.detachedAt) / 1000;
+        if (ageSec >= 5.15 + 2.4) hl.detachedAt = -Infinity;
+        else active = true;
+      }
     }
   }
 
   function stepSnow(dt, refillRate = 1) {
     let any = false;
-    for (const t of twigs) {
-      if (t.snowShed > 0) {
-        t.snowShed = Math.max(0, t.snowShed - dt * 0.024 * refillRate);
-        if (t.snowShed > 0.002) any = true;
-        else t.snowShed = 0;
+    for (const list of [twigs, subs]) {
+      for (const it of list) {
+        if (it.snowShed > 0) {
+          it.snowShed = Math.max(0, it.snowShed - dt * 0.024 * refillRate);
+          if (it.snowShed > 0.002) any = true;
+          else it.snowShed = 0;
+        }
       }
     }
     return any;
+  }
+
+  // Physically detach an attached Hero Single Lance Leaf at t=0 (hides it on #tree immediately
+  // and returns its exact live world pose so #foreground-layer continues seamlessly!).
+  function detachHeroLeaf(nowMs, preferTwigIdx = -1) {
+    let pool = heroLeaves.filter((hl) => isLeafAttached(hl, nowMs));
+    if (!pool.length) return null;
+    let chosen = null;
+    if (preferTwigIdx >= 0) {
+      chosen = pool.find((hl) => hl.twig === preferTwigIdx) || null;
+    }
+    if (!chosen) {
+      chosen = pool[Math.floor(Math.random() * pool.length)];
+    }
+    chosen.detachedAt = nowMs;
+    active = true;
+    const def = chosen.def;
+    // Note: in leaves.png row 1, blade points bottom-left from top-right pivot.
+    // Match exact visual scale & angle on #foreground-layer (artworkWidth=1000).
+    const toArt = 1000 / bambooSourceW;
+    return {
+      heroIdx: chosen.index,
+      leafIdx: chosen.leaf,
+      sprite: [def.rect[0], def.rect[1], def.rect[2], def.rect[3], def.pivot[0], def.pivot[1]],
+      sx: chosen.scale * toArt,
+      sy: chosen.scale * toArt,
+      x: chosen.liveX * toArt,
+      y: chosen.liveY * toArt,
+      angle: chosen.worldAngle,
+      vx: chosen.tipVx * toArt * 0.45,
+      vy: chosen.tipVy * toArt * 0.45,
+      phase: chosen.phase,
+      attached: true,
+    };
+  }
+
+  function takeRelease(nowMs) {
+    if (!queuedRelease || nowMs < queuedRelease.time) return null;
+    const rel = queuedRelease;
+    queuedRelease = null;
+    const detached = detachHeroLeaf(nowMs, rel.twigIdx);
+    return detached ? { ...detached, direction: rel.direction } : null;
   }
 
   function takeSnowBursts() {
@@ -448,18 +819,13 @@ function createBambooRig(gl) {
     return snowBursts.splice(0, snowBursts.length);
   }
 
-  function takeRelease(now) {
-    if (!queuedRelease || now < queuedRelease.time) return null;
-    const rel = queuedRelease;
-    queuedRelease = null;
-    return rel;
-  }
-
   function clear() {
     reactArch = reactArchV = reactLow = reactLowV = reactTrunk = reactTrunkV = 0;
-    for (const t of twigs) {
-      t.angle = t.vel = t.angle2 = t.vel2 = t.windAngle = t.worldAngle = t.snowShed = 0;
+    for (const tw of twigs) {
+      tw.angleDyn = tw.vel = tw.prevVel = tw.acc = tw.angle2 = tw.vel2 = tw.windAngle = tw.snowShed = 0;
     }
+    for (const sb of subs) { sb.angleDyn = sb.vel = sb.windAngle = sb.snowShed = 0; }
+    for (const hl of heroLeaves) { hl.angleDyn = hl.vel = hl.windAngle = hl.snowShed = 0; hl.detachedAt = -Infinity; }
     snowBursts.length = 0;
     previous = queuedRelease = null;
     swipeWork = 0;
@@ -488,15 +854,23 @@ function createBambooRig(gl) {
       for (const n of uniforms) U[n] = gl.getUniformLocation(prog, n);
       return { prog, attr: gl.getAttribLocation(prog, attr), U };
     };
-    const commonU = [
-      'u_rect', 'u_size', 'u_srcSize', 'u_tex', 'u_dryTex', 'u_mask',
-      'u_pieceId', 'u_pivot', 'u_time', 'u_rain', 'u_snowMode', 'u_snowCover',
-      'u_sprayShed', 'u_dusk', 'u_night', 'u_lightOn', 'u_seed', 'u_texelStep',
+    const fsU = [
+      'u_rect', 'u_size', 'u_tex', 'u_dryTex', 'u_uvBounds', 'u_texelStep',
+      'u_time', 'u_alpha', 'u_isMist', 'u_rain', 'u_snowMode', 'u_snowCover',
+      'u_sprayShed', 'u_dusk', 'u_night', 'u_lightOn', 'u_seed',
     ];
-    const backbone = makeProg(BAMBOO_BACKBONE_VS, BAMBOO_TWIG_FS, 'a_uv',
-      [...commonU, 'u_archBend', 'u_lowBend', 'u_trunkLean']);
-    const twig = makeProg(BAMBOO_TWIG_VS, BAMBOO_TWIG_FS, 'a_local',
-      [...commonU, 'u_bbox', 'u_attach', 'u_stemDir', 'u_stemLen', 'u_angle', 'u_angle2']);
+    const mist = makeProg(BAMBOO_MIST_VS, BAMBOO_FS, 'a_uv', [...fsU, 'u_sway']);
+    const culm = makeProg(BAMBOO_CULM_VS, BAMBOO_FS, 'a_uv', [...fsU, 'u_srcSize', 'u_archBend', 'u_lowBend', 'u_trunkLean']);
+    const sprig = makeProg(BAMBOO_SPRIG_VS, BAMBOO_FS, 'a_local', [
+      ...fsU, 'u_srcSize', 'u_cellPx', 'u_atlasSize', 'u_pivot', 'u_attach',
+      'u_stemDir', 'u_stemLen', 'u_halfW', 'u_scale', 'u_parentAngle',
+      'u_angle', 'u_angle2', 'u_vel', 'u_flutter',
+    ]);
+    const leaf = makeProg(BAMBOO_LEAF_VS, BAMBOO_FS, 'a_local', [
+      ...fsU, 'u_srcSize', 'u_cellPx', 'u_atlasSize', 'u_pivot', 'u_attach',
+      'u_stemDir', 'u_stemLen', 'u_halfW', 'u_scale', 'u_parentAngle',
+      'u_angle', 'u_flutter',
+    ]);
 
     const buildGrid = (nx, ny) => {
       const verts = [];
@@ -513,31 +887,83 @@ function createBambooRig(gl) {
       return { buf, count: verts.length / 2 };
     };
     glState = {
-      backbone, twig,
-      backboneGrid: buildGrid(28, 16),
-      twigGrid: buildGrid(10, 6),
+      mist, culm, sprig, leaf,
+      mistGrid: buildGrid(12, 8),
+      culmGrid: buildGrid(28, 16),
+      sprigGrid: buildGrid(14, 10),
+      leafGrid: buildGrid(6, 4),
     };
     return glState;
   }
 
-  function renderGL(scene, artwork, dryArtwork, maskTex, state) {
+  function bindCommonFS(P, U, tex, dryTex, texW, texH, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag) {
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, dryTex);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.uniform1i(U.u_tex, 0);
+    gl.uniform1i(U.u_dryTex, 1);
+    gl.uniform2f(U.u_texelStep, 1 / texW, 1 / texH);
+    gl.uniform1f(U.u_time, elapsed);
+    gl.uniform1f(U.u_rain, rainWet);
+    gl.uniform1f(U.u_snowMode, snowMode);
+    gl.uniform1f(U.u_snowCover, snowCover);
+    gl.uniform1f(U.u_dusk, duskMode);
+    gl.uniform1f(U.u_night, nightMode);
+    gl.uniform1f(U.u_lightOn, lightFlag);
+  }
+
+  function drawSprigBatch(G, rectArgs, artwork, dryArtwork, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag, behindFlag) {
+    const P = G.sprig, U = P.U;
+    gl.useProgram(P.prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, G.sprigGrid.buf);
+    gl.enableVertexAttribArray(P.attr);
+    gl.vertexAttribPointer(P.attr, 2, gl.FLOAT, false, 0, 0);
+    bindCommonFS(P, U, artwork.sprigsTex || dryArtwork.sprigsTex, dryArtwork.sprigsTex, bambooSprigsW, bambooSprigsH, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag);
+    gl.uniform4f(U.u_rect, rectArgs[0], rectArgs[1], rectArgs[2], rectArgs[3]);
+    gl.uniform2f(U.u_size, gl.canvas.width, gl.canvas.height);
+    gl.uniform2f(U.u_srcSize, bambooSourceW, bambooSourceH);
+    gl.uniform2f(U.u_atlasSize, bambooSprigsW, bambooSprigsH);
+    gl.uniform1f(U.u_isMist, 0);
+    for (const tw of twigs) {
+      if (tw.behind !== behindFlag) continue;
+      const [rx, ry, rw, rh] = tw.def.rect;
+      gl.uniform4f(U.u_cellPx, rx, ry, rw, rh);
+      gl.uniform4f(U.u_uvBounds, (rx + 2) / bambooSprigsW, (ry + 2) / bambooSprigsH, (rx + rw - 2) / bambooSprigsW, (ry + rh - 2) / bambooSprigsH);
+      gl.uniform2f(U.u_pivot, tw.def.pivot[0], tw.def.pivot[1]);
+      gl.uniform2f(U.u_attach, tw.liveX, tw.liveY);
+      gl.uniform2f(U.u_stemDir, tw.Tx, tw.Ty);
+      gl.uniform1f(U.u_stemLen, tw.len);
+      gl.uniform1f(U.u_halfW, tw.def.halfW);
+      gl.uniform1f(U.u_scale, tw.scale);
+      gl.uniform1f(U.u_parentAngle, tw.parentAngle);
+      gl.uniform1f(U.u_angle, tw.angleDyn + tw.windAngle);
+      gl.uniform1f(U.u_angle2, tw.angle2);
+      gl.uniform1f(U.u_vel, tw.vel);
+      gl.uniform1f(U.u_flutter, tw.flutter);
+      gl.uniform1f(U.u_alpha, tw.alpha);
+      gl.uniform1f(U.u_sprayShed, tw.snowShed);
+      gl.uniform1f(U.u_seed, tw.phase);
+      gl.drawArrays(gl.TRIANGLES, 0, G.sprigGrid.count);
+    }
+  }
+
+  function renderGL(scene, artwork, dryArtwork, state) {
     const G = ensureGL();
-    if (!G || !artwork?.canopyTex || !dryArtwork?.canopyTex || !maskTex) return;
+    if (!G || !dryArtwork?.culmsTex || !dryArtwork?.sprigsTex || !dryArtwork?.leavesTex) return;
     const { x, y, w, h, dpr } = scene;
     const { bends, elapsed, mode, snowCover, rainWet, lightOn, windFn, weatherFn, pointerWindFn, intensity, leafAmt, reduceMotion } = state;
 
     const weight = reduceMotion ? 0.29 : 1;
     const wArch = windFn ? windFn(elapsed - 0.05, 2, 0.45) : 0;
     const pArch = pointerWindFn ? pointerWindFn(elapsed - 0.05, 0.45) : 0;
-    const droop = weatherFn ? clamp(weatherFn(elapsed - 0.06), 0, 1) * 20 * intensity : 0;
+    const droop = weatherFn ? clamp(weatherFn(elapsed - 0.06), 0, 1) * 22 * intensity : 0;
 
-    curArchBend = (bends[2] * 260 + (wArch + pArch) * 18 * intensity + droop) * weight + reactArch;
-    curLowBend = (bends[1] * 200 + (wArch + pArch) * 12 * intensity + droop * 0.6) * weight + reactLow;
+    curArchBend = (bends[2] * 265 + (wArch + pArch) * 20 * intensity + droop) * weight + reactArch;
+    curLowBend = (bends[1] * 205 + (wArch + pArch) * 14 * intensity + droop * 0.65) * weight + reactLow;
     curTrunkLean = (-bends[2] * 18) * weight + reactTrunk;
 
-    for (const t of twigs) {
-      updateTwigPose(t, elapsed, windFn, weatherFn, pointerWindFn, intensity, leafAmt, reduceMotion);
-    }
+    updateHierarchy(elapsed, windFn, weatherFn, pointerWindFn, intensity, leafAmt, reduceMotion);
 
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
@@ -548,113 +974,194 @@ function createBambooRig(gl) {
     const duskMode = Number(mode === 'dusk');
     const nightMode = Number(mode === 'night');
     const lightFlag = Number(lightOn);
-    const rectY = (y || 0) * dpr;
+    const rectArgs = [x * dpr, (y || 0) * dpr, w * dpr, h * dpr];
+    const nowMs = performance.now();
 
     let shedSum = 0;
-    for (const t of twigs) shedSum += t.snowShed;
-    const backboneShed = clamp(shedSum / twigs.length * 1.1, 0, 0.75);
+    for (const tw of twigs) shedSum += tw.snowShed;
+    const culmShed = clamp(shedSum / twigs.length * 1.15, 0, 0.72);
 
-    // 1. Draw backbone (ID = 0)
-    const B = G.backbone;
-    gl.useProgram(B.prog);
-    gl.bindBuffer(gl.ARRAY_BUFFER, G.backboneGrid.buf);
-    gl.enableVertexAttribArray(B.attr);
-    gl.vertexAttribPointer(B.attr, 2, gl.FLOAT, false, 0, 0);
-    gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(gl.TEXTURE_2D, maskTex);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, dryArtwork.canopyTex);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, artwork.canopyTex);
-    gl.uniform1i(B.U.u_tex, 0);
-    gl.uniform1i(B.U.u_dryTex, 1);
-    gl.uniform1i(B.U.u_mask, 2);
-    gl.uniform4f(B.U.u_rect, x * dpr, rectY, w * dpr, h * dpr);
-    gl.uniform2f(B.U.u_size, gl.canvas.width, gl.canvas.height);
-    gl.uniform2f(B.U.u_srcSize, bambooSourceW, bambooSourceH);
-    gl.uniform2f(B.U.u_texelStep, 1 / bambooSourceW, 1 / bambooSourceH);
-    gl.uniform1f(B.U.u_pieceId, 0);
-    gl.uniform2f(B.U.u_pivot, 0, 0);
-    gl.uniform1f(B.U.u_time, elapsed);
-    gl.uniform1f(B.U.u_archBend, curArchBend);
-    gl.uniform1f(B.U.u_lowBend, curLowBend);
-    gl.uniform1f(B.U.u_trunkLean, curTrunkLean);
-    gl.uniform1f(B.U.u_rain, rainWet);
-    gl.uniform1f(B.U.u_snowMode, snowMode);
-    gl.uniform1f(B.U.u_snowCover, snowCover);
-    gl.uniform1f(B.U.u_sprayShed, backboneShed);
-    gl.uniform1f(B.U.u_dusk, duskMode);
-    gl.uniform1f(B.U.u_night, nightMode);
-    gl.uniform1f(B.U.u_lightOn, lightFlag);
-    gl.uniform1f(B.U.u_seed, 0.0);
-    gl.drawArrays(gl.TRIANGLES, 0, G.backboneGrid.count);
-
-    // 2. Draw all 11 individual bamboo twigs with exact clamped cantilever kinematics
-    const P = G.twig;
-    gl.useProgram(P.prog);
-    gl.bindBuffer(gl.ARRAY_BUFFER, G.twigGrid.buf);
-    gl.enableVertexAttribArray(P.attr);
-    gl.vertexAttribPointer(P.attr, 2, gl.FLOAT, false, 0, 0);
-    gl.uniform1i(P.U.u_tex, 0);
-    gl.uniform1i(P.U.u_dryTex, 1);
-    gl.uniform1i(P.U.u_mask, 2);
-    gl.uniform4f(P.U.u_rect, x * dpr, rectY, w * dpr, h * dpr);
-    gl.uniform2f(P.U.u_size, gl.canvas.width, gl.canvas.height);
-    gl.uniform2f(P.U.u_srcSize, bambooSourceW, bambooSourceH);
-    gl.uniform2f(P.U.u_texelStep, 1 / bambooSourceW, 1 / bambooSourceH);
-    gl.uniform1f(P.U.u_time, elapsed);
-    gl.uniform1f(P.U.u_rain, rainWet);
-    gl.uniform1f(P.U.u_snowMode, snowMode);
-    gl.uniform1f(P.U.u_snowCover, snowCover);
-    gl.uniform1f(P.U.u_dusk, duskMode);
-    gl.uniform1f(P.U.u_night, nightMode);
-    gl.uniform1f(P.U.u_lightOn, lightFlag);
-
-    for (const t of twigs) {
-      gl.uniform1f(P.U.u_pieceId, t.id);
-      gl.uniform4f(P.U.u_bbox, t.bbox[0], t.bbox[1], t.bbox[2], t.bbox[3]);
-      gl.uniform2f(P.U.u_pivot, t.pivot[0], t.pivot[1]);
-      gl.uniform2f(P.U.u_attach, t.liveX, t.liveY);
-      gl.uniform2f(P.U.u_stemDir, t.stemDir[0], t.stemDir[1]);
-      gl.uniform1f(P.U.u_stemLen, t.stemLen);
-      gl.uniform1f(P.U.u_angle, t.angle + t.windAngle);
-      gl.uniform1f(P.U.u_angle2, t.angle2);
-      gl.uniform1f(P.U.u_sprayShed, t.snowShed);
-      gl.uniform1f(P.U.u_seed, t.index * 1.93);
-      gl.drawArrays(gl.TRIANGLES, 0, G.twigGrid.count);
+    // 0. Level 0: Distant misty bamboo wash
+    if (dryArtwork.mistTex) {
+      const M = G.mist, U = M.U;
+      gl.useProgram(M.prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, G.mistGrid.buf);
+      gl.enableVertexAttribArray(M.attr);
+      gl.vertexAttribPointer(M.attr, 2, gl.FLOAT, false, 0, 0);
+      bindCommonFS(M, U, dryArtwork.mistTex, dryArtwork.mistTex, bambooSourceW, bambooSourceH, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag);
+      gl.uniform4f(U.u_rect, rectArgs[0], rectArgs[1], rectArgs[2], rectArgs[3]);
+      gl.uniform2f(U.u_size, gl.canvas.width, gl.canvas.height);
+      gl.uniform4f(U.u_uvBounds, 0, 0, 1, 1);
+      gl.uniform1f(U.u_sway, bends[0] * 1.4);
+      gl.uniform1f(U.u_alpha, 0.88);
+      gl.uniform1f(U.u_isMist, 1);
+      gl.uniform1f(U.u_sprayShed, 0);
+      gl.uniform1f(U.u_seed, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, G.mistGrid.count);
     }
+
+    // 1. Level 2 (behind culms): soft background depth twigs
+    drawSprigBatch(G, rectArgs, artwork, dryArtwork, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag, true);
+
+    // 2. Level 1: Structural bare bamboo culms & arching cane
+    {
+      const C = G.culm, U = C.U;
+      gl.useProgram(C.prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, G.culmGrid.buf);
+      gl.enableVertexAttribArray(C.attr);
+      gl.vertexAttribPointer(C.attr, 2, gl.FLOAT, false, 0, 0);
+      bindCommonFS(C, U, artwork.culmsTex || dryArtwork.culmsTex, dryArtwork.culmsTex, bambooSourceW, bambooSourceH, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag);
+      gl.uniform4f(U.u_rect, rectArgs[0], rectArgs[1], rectArgs[2], rectArgs[3]);
+      gl.uniform2f(U.u_size, gl.canvas.width, gl.canvas.height);
+      gl.uniform2f(U.u_srcSize, bambooSourceW, bambooSourceH);
+      gl.uniform4f(U.u_uvBounds, 0, 0, 1, 1);
+      gl.uniform1f(U.u_archBend, curArchBend);
+      gl.uniform1f(U.u_lowBend, curLowBend);
+      gl.uniform1f(U.u_trunkLean, curTrunkLean);
+      gl.uniform1f(U.u_alpha, 1.0);
+      gl.uniform1f(U.u_isMist, 0);
+      gl.uniform1f(U.u_sprayShed, culmShed);
+      gl.uniform1f(U.u_seed, 1.1);
+      gl.drawArrays(gl.TRIANGLES, 0, G.culmGrid.count);
+    }
+
+    // 3. Level 2 (front): primary articulated bamboo twigs
+    drawSprigBatch(G, rectArgs, artwork, dryArtwork, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag, false);
+
+    // 4. Level 3: child sub-clusters + detachable hero single lance leaves
+    {
+      const L = G.leaf, U = L.U;
+      gl.useProgram(L.prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, G.leafGrid.buf);
+      gl.enableVertexAttribArray(L.attr);
+      gl.vertexAttribPointer(L.attr, 2, gl.FLOAT, false, 0, 0);
+      bindCommonFS(L, U, artwork.leavesTex || dryArtwork.leavesTex, dryArtwork.leavesTex, bambooLeavesW, bambooLeavesH, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag);
+      gl.uniform4f(U.u_rect, rectArgs[0], rectArgs[1], rectArgs[2], rectArgs[3]);
+      gl.uniform2f(U.u_size, gl.canvas.width, gl.canvas.height);
+      gl.uniform2f(U.u_srcSize, bambooSourceW, bambooSourceH);
+      gl.uniform2f(U.u_atlasSize, bambooLeavesW, bambooLeavesH);
+      gl.uniform1f(U.u_isMist, 0);
+
+      for (const sb of subs) {
+        const [rx, ry, rw, rh] = sb.def.rect;
+        const shed = clamp(Math.max(sb.snowShed, twigs[sb.twig].snowShed * 0.85), 0, 0.94);
+        gl.uniform4f(U.u_cellPx, rx, ry, rw, rh);
+        gl.uniform4f(U.u_uvBounds, (rx + 2) / bambooLeavesW, (ry + 2) / bambooLeavesH, (rx + rw - 2) / bambooLeavesW, (ry + rh - 2) / bambooLeavesH);
+        gl.uniform2f(U.u_pivot, sb.def.pivot[0], sb.def.pivot[1]);
+        gl.uniform2f(U.u_attach, sb.liveX, sb.liveY);
+        gl.uniform2f(U.u_stemDir, sb.Tx, sb.Ty);
+        gl.uniform1f(U.u_stemLen, sb.len);
+        gl.uniform1f(U.u_halfW, sb.def.halfW);
+        gl.uniform1f(U.u_scale, sb.scale);
+        gl.uniform1f(U.u_parentAngle, sb.parentAngle);
+        gl.uniform1f(U.u_angle, sb.angleDyn + sb.windAngle);
+        gl.uniform1f(U.u_flutter, sb.flutter);
+        gl.uniform1f(U.u_alpha, sb.alpha);
+        gl.uniform1f(U.u_sprayShed, shed);
+        gl.uniform1f(U.u_seed, sb.phase);
+        gl.drawArrays(gl.TRIANGLES, 0, G.leafGrid.count);
+      }
+
+      for (const hl of heroLeaves) {
+        const grow = leafRegrowthScale(hl, nowMs);
+        if (grow <= 0.005) continue;
+        const [rx, ry, rw, rh] = hl.def.rect;
+        const shed = twigs[hl.twig].snowShed * 0.9;
+        gl.uniform4f(U.u_cellPx, rx, ry, rw, rh);
+        gl.uniform4f(U.u_uvBounds, (rx + 2) / bambooLeavesW, (ry + 2) / bambooLeavesH, (rx + rw - 2) / bambooLeavesW, (ry + rh - 2) / bambooLeavesH);
+        gl.uniform2f(U.u_pivot, hl.def.pivot[0], hl.def.pivot[1]);
+        gl.uniform2f(U.u_attach, hl.liveX, hl.liveY);
+        gl.uniform2f(U.u_stemDir, hl.Tx, hl.Ty);
+        gl.uniform1f(U.u_stemLen, hl.len);
+        gl.uniform1f(U.u_halfW, hl.def.halfW);
+        gl.uniform1f(U.u_scale, hl.scale * (0.72 + 0.28 * grow));
+        gl.uniform1f(U.u_parentAngle, hl.parentAngle);
+        gl.uniform1f(U.u_angle, hl.angleDyn + hl.windAngle);
+        gl.uniform1f(U.u_flutter, hl.flutter);
+        gl.uniform1f(U.u_alpha, grow);
+        gl.uniform1f(U.u_sprayShed, shed);
+        gl.uniform1f(U.u_seed, hl.phase);
+        gl.drawArrays(gl.TRIANGLES, 0, G.leafGrid.count);
+      }
+    }
+  }
+
+  // Real live drip sites bound directly to lowest-hanging twigs & hero tips!
+  function getDripSites() {
+    const dripTwigs = [3, 4, 6, 8, 9, 10];
+    const tips = dripTwigs.map((idx, i) => {
+      const tw = twigs[idx];
+      return { px: tw.tipX, py: tw.tipY, layer: 2, score: 1.5 - i * 0.08, kind: 'twig', idx };
+    });
+    // Also add 4 low hero tips for richer raindrop cadence
+    [0, 2, 5, 11].forEach((hi, i) => {
+      const hl = heroLeaves[hi];
+      if (!hl) return;
+      tips.push({ px: hl.tipX, py: hl.tipY, layer: 2, score: 1.1 - i * 0.05, kind: 'hero', idx: hi });
+    });
+    const hit = (u, v) => {
+      const x = u * bambooSourceW, y = v * bambooSourceH;
+      for (const tw of twigs) {
+        if (tw.behind) continue;
+        const [d] = distToSegment(x, y, tw.liveX, tw.liveY, tw.tipX, tw.tipY);
+        if (d < 85) return true;
+      }
+      return false;
+    };
+    return { tips, hit };
   }
 
   function weatherPosition(site, scene) {
     if (!site || !scene) return [0, 0];
-    let best = null, bestD = Infinity;
-    for (const t of twigs) {
-      const [d] = distToSegment(site.px, site.py, t.pivot[0], t.pivot[1], t.tip[0], t.tip[1]);
-      if (d < bestD) { bestD = d; best = t; }
+    let ox = site.px, oy = site.py;
+    if (site.kind === 'twig' && twigs[site.idx]) {
+      ox = twigs[site.idx].tipX;
+      oy = twigs[site.idx].tipY;
+    } else if (site.kind === 'hero' && heroLeaves[site.idx]) {
+      ox = heroLeaves[site.idx].tipX;
+      oy = heroLeaves[site.idx].tipY;
+    } else {
+      let best = twigs[3], bestD = Infinity;
+      for (const tw of twigs) {
+        const [d] = distToSegment(site.px, site.py, tw.attach[0], tw.attach[1], tw.tipX, tw.tipY);
+        if (d < bestD) { bestD = d; best = tw; }
+      }
+      ox = best.tipX;
+      oy = best.tipY;
     }
-    const [ox, oy] = best ? evalTwigPoint(best, site.px, site.py) : [site.px, site.py];
     return [scene.x + ox / bambooSourceW * scene.w, (scene.y || 0) + oy / bambooSourceH * scene.h];
   }
 
   function getLiveSites() {
-    return twigs.map((t) => ({
-      ...t,
-      sprayIdx: t.index,
-      px: t.tipX, py: t.tipY,
-      x: t.tipX / bambooSourceW,
-      y: t.tipY / bambooSourceH,
+    return heroLeaves.map((hl) => ({
+      heroIdx: hl.index,
+      sprayIdx: hl.twig,
+      leafIdx: hl.leaf,
+      sprite: [hl.def.rect[0], hl.def.rect[1], hl.def.rect[2], hl.def.rect[3], hl.def.pivot[0], hl.def.pivot[1]],
+      sx: hl.scale * 1000 / bambooSourceW,
+      sy: hl.scale * 1000 / bambooSourceW,
+      phase: hl.phase,
+      px: hl.tipX, py: hl.tipY,
+      x: hl.tipX / bambooSourceW,
+      y: hl.tipY / bambooSourceH,
     }));
   }
 
   return {
     sprays: twigs,
+    subs,
+    heroLeaves,
     tipSites: twigs,
-    canopySites: twigs,
+    canopySites: heroLeaves,
+    leafSprites: bambooLeafDefs,
     getLiveSites,
+    getDripSites,
+    detachHeroLeaf,
     move, step, stepSnow, takeSnowBursts, takeRelease, clear,
-    renderGL, weatherPosition, evalTwigPoint,
+    renderGL, weatherPosition,
+    evalTwigLocal,
     forgetPointer() { previous = null; },
     get active() { return active || Boolean(queuedRelease); },
-    get hasSnowShed() { return twigs.some((t) => t.snowShed > 0.002); },
+    get hasSnowShed() { return twigs.some((t) => t.snowShed > 0.002) || subs.some((s) => s.snowShed > 0.002); },
   };
 }

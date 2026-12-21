@@ -12,9 +12,14 @@ async function loadSet(prefix, hasAtlas = true) {
   return Object.fromEntries(pieces.map((piece, index) => [piece, files[index]]));
 }
 
+const hasSnowModular = existsSync(new URL('assets/bamboo/weather/snow/culms.png', root))
+  && existsSync(new URL('assets/bamboo/weather/snow/sprigs.png', root))
+  && existsSync(new URL('assets/bamboo/weather/snow/leaves.png', root));
+
 const [template, source, brush, bamboo, weather, light, sharedWash, mapleLayers, mapleAtlas,
   mapleRain, mapleRainLegacy, mapleSnow, mapleSnowLegacy,
-  bambooCanopy, bambooTwigMasks, bambooAtlas, bambooRainCanopy, bambooRainAtlas, bambooSnowCanopy, bambooSnowAtlas] = await Promise.all([
+  bambooMist, bambooCulms, bambooSprigs, bambooLeaves,
+  bambooSnowCulms, bambooSnowSprigs, bambooSnowLeaves] = await Promise.all([
   read('src/preview.html', 'utf8'),
   read('src/wind-preview.js', 'utf8'),
   read('src/canopy-brush.js', 'utf8'),
@@ -28,19 +33,13 @@ const [template, source, brush, bamboo, weather, light, sharedWash, mapleLayers,
   loadSet('weather/rain-legacy'),
   loadSet('weather/snow'),
   loadSet('weather/snow-legacy'),
-  pngUrl('bamboo/canopy.png'),
-  existsSync(new URL('assets/bamboo/twig-masks.png', root))
-    ? pngUrl('bamboo/twig-masks.png')
-    : Promise.resolve(null),
-  pngUrl('bamboo/atlas.png'),
-  pngUrl('bamboo/weather/rain/canopy.png'),
-  pngUrl('bamboo/weather/rain/atlas.png'),
-  existsSync(new URL('assets/bamboo/weather/snow/canopy.png', root))
-    ? pngUrl('bamboo/weather/snow/canopy.png')
-    : Promise.resolve(null),
-  existsSync(new URL('assets/bamboo/weather/snow/atlas.png', root))
-    ? pngUrl('bamboo/weather/snow/atlas.png')
-    : Promise.resolve(null),
+  pngUrl('bamboo/mist.png'),
+  pngUrl('bamboo/culms.png'),
+  pngUrl('bamboo/sprigs.png'),
+  pngUrl('bamboo/leaves.png'),
+  hasSnowModular ? pngUrl('bamboo/weather/snow/culms.png') : Promise.resolve(null),
+  hasSnowModular ? pngUrl('bamboo/weather/snow/sprigs.png') : Promise.resolve(null),
+  hasSnowModular ? pngUrl('bamboo/weather/snow/leaves.png') : Promise.resolve(null),
 ]);
 
 const trees = {
@@ -55,12 +54,17 @@ const trees = {
     },
   },
   bamboo: {
-    canopy: bambooCanopy,
-    ...(bambooTwigMasks ? { twigMasks: bambooTwigMasks } : {}),
-    atlas: bambooAtlas,
+    modular: true,
+    mist: bambooMist,
+    culms: bambooCulms,
+    sprigs: bambooSprigs,
+    leaves: bambooLeaves,
+    atlas: bambooLeaves, // Row 1 slender lance bamboo leaves shared with foregroundLayer!
     weather: {
-      rain: { canopy: bambooRainCanopy, atlas: bambooRainAtlas },
-      ...(bambooSnowCanopy && bambooSnowAtlas ? { snow: { canopy: bambooSnowCanopy, atlas: bambooSnowAtlas } } : {}),
+      rain: { shaderOnly: true },
+      ...(hasSnowModular ? {
+        snow: { culms: bambooSnowCulms, sprigs: bambooSnowSprigs, leaves: bambooSnowLeaves },
+      } : {}),
     },
   },
 };
