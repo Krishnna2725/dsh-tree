@@ -382,17 +382,17 @@ void main() {
   colLight = mix(colLight, lightWarm, clamp(leafBleed * mix(0.42, 0.24, u_snow), 0.0, 0.24));
 
   if (u_dusk > 0.5) {
-    // Soft sunset watercolor wash from upper-left (apricot-gold -> dusty rose -> twilight violet)
-    float horizon = lobe(vec2(workX, v_uv.y), vec2(0.26, 0.28), vec2(0.68, 0.56), 0.10);
+    // Soft sunset watercolor wash from upper-left (apricot-gold -> rose-tea -> warm twilight)
+    float horizon = lobe(vec2(workX, v_uv.y), vec2(0.34, 0.24), vec2(0.56, 0.50), 0.10);
     float duskGrad = clamp(horizon * 1.12 + (1.0 - workX) * 0.24 + (1.0 - v_uv.y) * 0.16, 0.0, 1.0);
-    vec3 duskViolet = mix(vec3(0.50, 0.40, 0.54), vec3(0.36, 0.27, 0.44), u_dark);
-    vec3 duskRose   = mix(vec3(0.80, 0.46, 0.46), vec3(0.74, 0.42, 0.45), u_dark);
-    vec3 duskGold   = mix(vec3(0.95, 0.62, 0.38), vec3(0.96, 0.65, 0.40), u_dark);
+    vec3 duskViolet = mix(vec3(0.76, 0.59, 0.54), vec3(0.36, 0.27, 0.44), u_dark);
+    vec3 duskRose   = mix(vec3(0.86, 0.58, 0.50), vec3(0.74, 0.42, 0.45), u_dark);
+    vec3 duskGold   = mix(vec3(0.96, 0.68, 0.44), vec3(0.96, 0.65, 0.40), u_dark);
     vec3 duskCol = mix(duskViolet, duskRose, smoothstep(0.15, 0.64, duskGrad));
     duskCol = mix(duskCol, duskGold, smoothstep(0.54, 1.0, duskGrad));
     colDark = duskCol;
     colLight = duskCol;
-    rawAlpha = safety * (paintedMist * 0.74 + horizon * 0.34 + windowBase * 0.16) * (1.0 - fogThin);
+    rawAlpha = safety * (paintedMist * 0.72 + horizon * 0.34 + windowBase * 0.14) * (1.0 - fogThin);
   } else if (u_night > 0.5) {
     // Moonlit halo bloom from upper-left (pale celadon-silver -> Prussian-indigo mist)
     float moonHalo = lobe(vec2(workX, v_uv.y), vec2(0.24, 0.18), vec2(0.60, 0.68), 0.22);
@@ -407,8 +407,8 @@ void main() {
   }
 
   vec3 rgb = mix(colLight, colDark, u_dark);
-  float themeGain = mix(mix(0.56, 0.54, u_snow), mix(0.47, 0.38, u_snow), u_dark);
-  themeGain = mix(themeGain, mix(0.54, 0.52, u_dark), u_dusk);
+  float themeGain = mix(mix(0.36, 0.34, u_snow), mix(0.47, 0.38, u_snow), u_dark);
+  themeGain = mix(themeGain, mix(0.40, 0.52, u_dark), u_dusk);
   themeGain = mix(themeGain, 0.46, u_night);
   float alpha = clamp(rawAlpha * themeGain, 0.0, 0.50);
 

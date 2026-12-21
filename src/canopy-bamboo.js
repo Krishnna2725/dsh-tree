@@ -39,64 +39,66 @@ const bambooLeafDefs = [
   { id: 3, rect: [894, 308, 298, 308], pivot: [1143.3, 337.3], tip: [937.0, 589.0], stemLen: 325.4, halfW: 30.0 },
 ];
 
-// Exact polished calligraphic assembly anchored directly on painted bamboo nodes in culms.png.
+// 16 orderly, node-anchored interactive twigs (4 midground soft + 12 foreground crisp).
+// Every single twig pivot sits squarely on a painted bamboo node of culms.png.
 const bambooTwigPlacements = [
-  // Behind culms (distant depth)
-  { name: 'arch_bg_right',     sprig: 3, parent: 'arch',  attach: [1014, 196], scale: 0.90, angle: -0.06, behind: true,  alpha: 0.72 },
-  { name: 'culm_bg_upper',     sprig: 3, parent: 'culm',  attach: [1315, 118], scale: 0.88, angle:  0.24, behind: true,  alpha: 0.78 },
-  { name: 'lower_bg_soft',     sprig: 3, parent: 'lower', attach: [1304, 378], scale: 0.74, angle: -0.18, behind: true,  alpha: 0.65 },
-  // Front twigs
-  { name: 'arch_far_left_tip', sprig: 0, parent: 'arch',  attach: [298, 376],  scale: 0.62, angle:  0.14, behind: false, alpha: 0.96 },
-  { name: 'arch_left_drop',    sprig: 1, parent: 'arch',  attach: [458, 270],  scale: 0.80, angle: -0.12, behind: false, alpha: 1.00 },
-  { name: 'arch_crown_up',     sprig: 0, parent: 'arch',  attach: [646, 198],  scale: 0.72, angle:  0.88, behind: false, alpha: 0.95 },
-  { name: 'arch_mid_hang',     sprig: 2, parent: 'arch',  attach: [736, 188],  scale: 0.86, angle: -0.26, behind: false, alpha: 1.00 },
-  { name: 'arch_right_crown',  sprig: 5, parent: 'arch',  attach: [996, 186],  scale: 0.82, angle:  0.98, behind: false, alpha: 0.94 },
-  { name: 'arch_right_accent', sprig: 4, parent: 'arch',  attach: [1014, 196], scale: 0.82, angle: -0.16, behind: false, alpha: 1.00 },
-  { name: 'lower_mid_fan',     sprig: 1, parent: 'lower', attach: [1212, 412], scale: 0.82, angle:  0.22, behind: false, alpha: 1.00 },
-  { name: 'lower_tip_pendant', sprig: 5, parent: 'lower', attach: [1072, 540], scale: 0.80, angle:  0.06, behind: false, alpha: 1.00 },
+  // Midground (behind culms: 4 diluted soft twigs bridging depth into the hand-painted mist grove)
+  { name: 'arch_bg_right',       sprig: 3, parent: 'arch',  attach: [1014, 196], scale: 0.90, angle: -0.06, behind: true,  alpha: 0.48 },
+  { name: 'culm_bg_upper',       sprig: 3, parent: 'culm',  attach: [1315, 118], scale: 0.88, angle:  0.24, behind: true,  alpha: 0.62 },
+  { name: 'lower_bg_soft',       sprig: 3, parent: 'lower', attach: [1304, 378], scale: 0.74, angle: -0.18, behind: true,  alpha: 0.52 },
+  { name: 'arch_bg_mid',         sprig: 3, parent: 'arch',  attach: [646, 198],  scale: 0.84, angle: -0.18, behind: true,  alpha: 0.44 },
+  // Foreground (12 crisp articulated twigs forming an orderly, lush bamboo canopy)
+  { name: 'arch_far_left_tip',   sprig: 0, parent: 'arch',  attach: [298, 376],  scale: 0.62, angle:  0.14, behind: false, alpha: 0.96 }, // 4
+  { name: 'arch_left_drop',      sprig: 1, parent: 'arch',  attach: [458, 270],  scale: 0.80, angle: -0.12, behind: false, alpha: 1.00 }, // 5
+  { name: 'arch_mid_left_fill',  sprig: 0, parent: 'arch',  attach: [542, 232],  scale: 0.72, angle: -0.18, behind: false, alpha: 0.96 }, // 6
+  { name: 'arch_crown_up',       sprig: 0, parent: 'arch',  attach: [646, 198],  scale: 0.72, angle:  0.88, behind: false, alpha: 0.95 }, // 7
+  { name: 'arch_mid_hang',       sprig: 2, parent: 'arch',  attach: [736, 188],  scale: 0.86, angle: -0.26, behind: false, alpha: 1.00 }, // 8
+  { name: 'arch_right_crown',    sprig: 5, parent: 'arch',  attach: [996, 186],  scale: 0.82, angle:  0.98, behind: false, alpha: 0.94 }, // 9
+  { name: 'arch_right_accent',   sprig: 4, parent: 'arch',  attach: [1014, 196], scale: 0.72, angle: -0.22, behind: false, alpha: 1.00 }, // 10
+  { name: 'arch_shoulder_crown', sprig: 1, parent: 'arch',  attach: [1180, 248], scale: 0.78, angle:  0.86, behind: false, alpha: 0.94 }, // 11
+  { name: 'culm_junction_spray', sprig: 2, parent: 'culm',  attach: [1378, 168], scale: 0.86, angle:  0.14, behind: false, alpha: 0.96 }, // 12
+  { name: 'lower_mid_fan',       sprig: 1, parent: 'lower', attach: [1212, 412], scale: 0.82, angle:  0.22, behind: false, alpha: 1.00 }, // 13
+  { name: 'lower_mid_accent',    sprig: 4, parent: 'lower', attach: [1144, 470], scale: 0.66, angle: -0.22, behind: false, alpha: 0.98 }, // 14
+  { name: 'lower_tip_pendant',   sprig: 5, parent: 'lower', attach: [1072, 540], scale: 0.80, angle:  0.06, behind: false, alpha: 1.00 }, // 15
 ];
 
 const bambooSubPlacements = [
-  { twig: 3,  socket: 1, sub: 0, scale: 0.50, angle:  0.28, alpha: 0.95 },
-  { twig: 4,  socket: 1, sub: 1, scale: 0.54, angle:  0.24, alpha: 1.00 },
-  { twig: 4,  socket: 2, sub: 0, scale: 0.48, angle: -0.22, alpha: 0.92 },
-  { twig: 5,  socket: 1, sub: 1, scale: 0.46, angle: -0.18, alpha: 0.92 },
-  { twig: 6,  socket: 1, sub: 2, scale: 0.54, angle:  0.22, alpha: 0.96 },
-  { twig: 6,  socket: 2, sub: 3, scale: 0.50, angle: -0.24, alpha: 0.98 },
-  { twig: 8,  socket: 1, sub: 3, scale: 0.52, angle:  0.26, alpha: 1.00 },
-  { twig: 9,  socket: 1, sub: 0, scale: 0.54, angle:  0.20, alpha: 0.96 },
-  { twig: 10, socket: 1, sub: 2, scale: 0.52, angle: -0.20, alpha: 0.95 },
-  { twig: 10, socket: 2, sub: 1, scale: 0.50, angle:  0.28, alpha: 0.96 },
+  { twig: 4,  socket: 1, sub: 0, scale: 0.50, angle:  0.28, alpha: 0.95 },
+  { twig: 5,  socket: 1, sub: 1, scale: 0.54, angle:  0.24, alpha: 1.00 },
+  { twig: 5,  socket: 2, sub: 0, scale: 0.48, angle: -0.22, alpha: 0.92 },
+  { twig: 6,  socket: 1, sub: 0, scale: 0.46, angle:  0.22, alpha: 0.92 },
+  { twig: 7,  socket: 1, sub: 1, scale: 0.46, angle: -0.18, alpha: 0.92 },
+  { twig: 8,  socket: 1, sub: 2, scale: 0.54, angle:  0.22, alpha: 0.96 },
+  { twig: 8,  socket: 2, sub: 3, scale: 0.50, angle: -0.24, alpha: 0.98 },
+  { twig: 10, socket: 1, sub: 3, scale: 0.52, angle:  0.26, alpha: 1.00 },
+  { twig: 11, socket: 1, sub: 1, scale: 0.48, angle: -0.18, alpha: 0.92 },
+  { twig: 13, socket: 1, sub: 0, scale: 0.54, angle:  0.20, alpha: 0.96 },
+  { twig: 14, socket: 1, sub: 3, scale: 0.48, angle:  0.20, alpha: 0.94 },
+  { twig: 15, socket: 1, sub: 2, scale: 0.52, angle: -0.20, alpha: 0.95 },
+  { twig: 15, socket: 2, sub: 1, scale: 0.50, angle:  0.28, alpha: 0.96 },
 ];
 
 const bambooHeroPlacements = [
-  { twig: 3,  la: 0.92, lb:  -6, leaf: 0, scale: 0.36, angle:  0.14 },
-  { twig: 3,  la: 0.72, lb:  22, leaf: 1, scale: 0.34, angle: -0.32 },
-  { twig: 4,  la: 0.94, lb:  -8, leaf: 2, scale: 0.38, angle: -0.10 },
-  { twig: 4,  la: 0.76, lb:  28, leaf: 0, scale: 0.35, angle: -0.28 },
-  { twig: 5,  la: 0.90, lb:  10, leaf: 0, scale: 0.36, angle:  0.12 },
-  { twig: 6,  la: 0.95, lb:  -4, leaf: 2, scale: 0.40, angle: -0.06 },
-  { twig: 6,  la: 0.78, lb:  32, leaf: 1, scale: 0.36, angle: -0.34 },
-  { twig: 7,  la: 0.88, lb: -10, leaf: 1, scale: 0.36, angle:  0.16 },
-  { twig: 8,  la: 0.80, lb:  -4, leaf: 3, scale: 0.40, angle:  0.08 },
-  { twig: 9,  la: 0.92, lb: -12, leaf: 0, scale: 0.38, angle:  0.18 },
-  { twig: 9,  la: 0.76, lb:  26, leaf: 2, scale: 0.36, angle: -0.22 },
-  { twig: 10, la: 0.95, lb:  -6, leaf: 1, scale: 0.40, angle:  0.06 },
-  { twig: 10, la: 0.74, lb:  24, leaf: 0, scale: 0.36, angle: -0.26 },
+  { twig: 4,  la: 0.92, lb:  -6, leaf: 0, scale: 0.36, angle:  0.14 },
+  { twig: 4,  la: 0.72, lb:  22, leaf: 1, scale: 0.34, angle: -0.32 },
+  { twig: 5,  la: 0.94, lb:  -8, leaf: 2, scale: 0.38, angle: -0.10 },
+  { twig: 5,  la: 0.76, lb:  28, leaf: 0, scale: 0.35, angle: -0.28 },
+  { twig: 6,  la: 0.90, lb:   6, leaf: 0, scale: 0.36, angle:  0.10 },
+  { twig: 7,  la: 0.90, lb:  10, leaf: 0, scale: 0.36, angle:  0.12 },
+  { twig: 8,  la: 0.95, lb:  -4, leaf: 2, scale: 0.40, angle: -0.06 },
+  { twig: 8,  la: 0.78, lb:  32, leaf: 1, scale: 0.36, angle: -0.34 },
+  { twig: 9,  la: 0.88, lb: -10, leaf: 1, scale: 0.36, angle:  0.16 },
+  { twig: 10, la: 0.80, lb:  -4, leaf: 3, scale: 0.40, angle:  0.08 },
+  { twig: 12, la: 0.88, lb:  -8, leaf: 2, scale: 0.38, angle:  0.14 },
+  { twig: 13, la: 0.92, lb: -12, leaf: 0, scale: 0.38, angle:  0.18 },
+  { twig: 13, la: 0.76, lb:  26, leaf: 2, scale: 0.36, angle: -0.22 },
+  { twig: 15, la: 0.95, lb:  -6, leaf: 1, scale: 0.40, angle:  0.06 },
+  { twig: 15, la: 0.74, lb:  24, leaf: 0, scale: 0.36, angle: -0.26 },
 ];
 
-// Restrained atmospheric far-background watercolor washes (6 soft inkless silhouettes tucked
-// into the upper-right grove & arch shoulder — true East-Asian "远虚、中淡、近实" perspective,
-// ZERO dark tangled ink stamps behind foreground branches!).
-const bambooBgSprigPlacements = [
-  { sprig: 3, attach: [1160, -10], scale: 1.18, angle:  0.14, flip: false, alpha: 0.34, soft: 1.55, depth: 0.28 },
-  { sprig: 3, attach: [1470, -20], scale: 1.22, angle: -0.06, flip: false, alpha: 0.36, soft: 1.70, depth: 0.24 },
-  { sprig: 3, attach: [1630, 120], scale: 1.12, angle:  0.18, flip: false, alpha: 0.34, soft: 1.55, depth: 0.26 },
-  { sprig: 3, attach: [1580, 290], scale: 1.02, angle: -0.08, flip: false, alpha: 0.28, soft: 1.80, depth: 0.22 },
-  { sprig: 3, attach: [980, 140],  scale: 0.96, angle: -0.14, flip: false, alpha: 0.24, soft: 1.70, depth: 0.25 },
-  { sprig: 3, attach: [1340, 210], scale: 0.98, angle:  0.06, flip: true,  alpha: 0.28, soft: 1.70, depth: 0.26 },
-];
-
+// Diluted watercolor grove backdrop is now painted directly in assets/bamboo/mist.png
+// (3 translucent celadon-sage vertical stalks + orderly arching pale branches) — zero stamp clutter!
+const bambooBgSprigPlacements = [];
 const bambooBgSubPlacements = [];
 
 // Smooth fishing-rod cantilever kinematics for the bare bamboo canes in culms.png.
@@ -176,26 +178,55 @@ vec3 skyWashPigment() {
   if (u_dusk > 0.5) {
     return u_dark > 0.5
       ? mix(vec3(0.56, 0.37, 0.28), vec3(0.34, 0.26, 0.30), v_worldUv.x)
-      : mix(vec3(0.84, 0.66, 0.56), vec3(0.73, 0.60, 0.56), v_worldUv.x);
+      : mix(vec3(0.86, 0.69, 0.58), vec3(0.84, 0.68, 0.58), v_worldUv.x);
   }
   if (u_night > 0.5) {
-    return mix(vec3(0.26, 0.36, 0.50), vec3(0.18, 0.26, 0.38), v_worldUv.x);
+    return mix(vec3(0.28, 0.40, 0.54), vec3(0.20, 0.30, 0.44), v_worldUv.x);
   }
   if (u_snowMode > 0.5) {
-    return u_dark > 0.5 ? vec3(0.34, 0.42, 0.50) : vec3(0.62, 0.70, 0.78);
+    return u_dark > 0.5 ? vec3(0.36, 0.45, 0.53) : vec3(0.64, 0.72, 0.80);
   }
   if (u_rain > 0.05) {
-    return u_dark > 0.5 ? vec3(0.28, 0.36, 0.42) : vec3(0.56, 0.64, 0.70);
+    return u_dark > 0.5 ? vec3(0.31, 0.40, 0.46) : vec3(0.58, 0.66, 0.72);
   }
-  return u_dark > 0.5 ? vec3(0.30, 0.40, 0.35) : vec3(0.60, 0.68, 0.62);
+  return u_dark > 0.5 ? vec3(0.36, 0.49, 0.42) : vec3(0.60, 0.68, 0.62);
 }
 
 void main(){
   vec4 col = sampleSoft(v_uv);
   if (col.a < 0.004) discard;
-  // Far background & mist: pure wet-on-wet monochromatic atmospheric watercolor wash (ZERO dark ink veins!)
-  if (u_isBg > 0.5 || u_isMist > 0.5) {
-    float washA = pow(clamp(col.a, 0.0, 1.0), u_isMist > 0.5 ? 0.90 : 0.76);
+  // Hand-painted diluted watercolor bamboo grove backdrop (mist.png):
+  // Preserve authentic internal watercolor tonal gradation while harmonizing cleanly with each sky!
+  if (u_isMist > 0.5) {
+    vec3 rgb = col.rgb / col.a;
+    vec3 outRgb = rgb;
+    float aMul = 1.0;
+    if (u_dusk > 0.5) {
+      outRgb = u_dark > 0.5
+        ? mix(vec3(rgb.r * 0.72 + 0.12, rgb.g * 0.50 + 0.04, rgb.b * 0.42 + 0.05), vec3(0.54, 0.34, 0.26), 0.36)
+        : mix(vec3(rgb.r * 0.90 + 0.14, rgb.g * 0.78 + 0.10, rgb.b * 0.68 + 0.08), vec3(0.86, 0.70, 0.58), 0.46);
+      aMul = u_dark > 0.5 ? 1.02 : 1.02;
+    } else if (u_night > 0.5) {
+      outRgb = mix(vec3(rgb.r * 0.42 + 0.08, rgb.g * 0.55 + 0.12, rgb.b * 0.72 + 0.18), vec3(0.28, 0.40, 0.54), 0.36);
+      aMul = 1.24;
+    } else if (u_snowMode > 0.5) {
+      outRgb = mix(rgb, u_dark > 0.5 ? vec3(0.38, 0.48, 0.56) : vec3(0.66, 0.74, 0.82), 0.48);
+      aMul = mix(1.06, 0.82, u_snowCover);
+    } else if (u_rain > 0.05) {
+      outRgb = mix(rgb, u_dark > 0.5 ? vec3(0.32, 0.42, 0.48) : vec3(0.58, 0.67, 0.73), 0.42);
+      aMul = u_dark > 0.5 ? 1.12 : 1.02;
+    } else {
+      outRgb = u_dark > 0.5
+        ? mix(rgb * 0.86 + vec3(0.10, 0.17, 0.13), vec3(0.40, 0.54, 0.46), 0.46)
+        : mix(rgb, vec3(0.62, 0.72, 0.64), 0.14);
+      aMul = u_dark > 0.5 ? 1.38 : 1.16;
+    }
+    float outA = clamp(col.a * aMul * u_alpha, 0.0, 1.0);
+    gl_FragColor = vec4(clamp(outRgb, 0.0, 1.0) * outA, outA);
+    return;
+  }
+  if (u_isBg > 0.5) {
+    float washA = pow(clamp(col.a, 0.0, 1.0), 0.76);
     vec3 pigment = skyWashPigment();
     float modeFade = u_snowMode > 0.5 ? mix(0.95, 0.74, u_snowCover) : (u_dusk > 0.5 ? 0.88 : 1.0);
     gl_FragColor = vec4(pigment * washA, washA) * u_alpha * modeFade;
@@ -211,7 +242,8 @@ void main(){
   }
   if (u_snowMode > 0.5) {
     vec4 dryCol = texture2D(u_dryTex, v_uv);
-    vec3 coolDry = vec3(dryCol.r * 0.92, dryCol.g * 0.94, min(dryCol.a, dryCol.b * 1.07 + 0.022 * dryCol.a));
+    // Cool spring yellow-green bamboo tips into frosty winter ink-jade / pine-teal under snow!
+    vec3 coolDry = vec3(dryCol.r * 0.68, dryCol.g * 0.82, min(dryCol.a, dryCol.b * 1.14 + 0.030 * dryCol.a));
     float dLum = dot(dryCol.rgb, vec3(0.299, 0.587, 0.114));
     float sLum = dot(col.rgb, vec3(0.299, 0.587, 0.114));
     float whiteness = clamp((sLum - dLum) * 2.2 + clamp(col.a - dryCol.a, 0.0, 1.0) * 1.1, 0.0, 1.0);
@@ -229,7 +261,9 @@ void main(){
   } else if (u_rain > 0.01 && col.a > 0.015) {
     // Cool wet overcast ink-jade sheen + dynamic sky rim highlights (clamped strictly inside cell!)
     vec3 rgb = col.rgb / col.a;
-    vec3 wetRgb = vec3(rgb.r * 0.78, rgb.g * 0.86, min(1.0, rgb.b * 0.96 + 0.02));
+    vec3 wetRgb = u_dark > 0.5
+      ? vec3(rgb.r * 0.78 + 0.04, rgb.g * 0.90 + 0.05, min(1.0, rgb.b * 0.98 + 0.04))
+      : vec3(rgb.r * 0.76, rgb.g * 0.86, min(1.0, rgb.b * 0.96 + 0.02));
     rgb = mix(rgb, wetRgb, u_rain * (u_isMid > 0.5 ? 0.30 : 0.42));
     if (u_isMid < 0.5) {
       vec2 upUv = clamp(v_uv - vec2(0.0, u_texelStep.y * 3.0), u_uvBounds.xy, u_uvBounds.zw);
@@ -259,13 +293,13 @@ void main(){
     vec3 rgb = col.rgb / col.a;
     vec2 moonUv = clamp(v_uv + vec2(-u_texelStep.x * 3.5, -u_texelStep.y * 2.5), u_uvBounds.xy, u_uvBounds.zw);
     float moonEdge = u_isMid > 0.5 ? 0.0 : clamp(col.a - texture2D(u_tex, moonUv).a, 0.0, 1.0);
-    float moonExposure = smoothstep(0.96, 0.08, v_worldUv.x * 0.68 + v_worldUv.y * 0.40);
+    float moonExposure = smoothstep(1.02, 0.06, v_worldUv.x * 0.54 + v_worldUv.y * 0.36);
     float glint = 0.55 + 0.45 * sin(u_time * 1.0 + v_worldUv.x * 4.5 + u_seed);
-    vec3 nightBase = vec3(rgb.r * 0.44 + 0.03, rgb.g * 0.52 + 0.04, rgb.b * 0.68 + 0.09);
-    vec3 nightShadow = mix(nightBase, vec3(0.08, 0.14, 0.24), 0.32 * (1.0 - moonExposure));
-    vec3 silverRim = vec3(0.76, 0.88, 0.99) * (moonEdge * (0.32 + 0.20 * glint) + 0.055 * glint) * moonExposure;
-    vec3 coolSheen = vec3(0.46, 0.68, 0.86) * (0.06 * moonExposure);
-    vec3 outRgb = u_isMid > 0.5 ? mix(nightShadow, nightBase + coolSheen * 0.4, u_lightOn) : mix(nightShadow, nightShadow + silverRim + coolSheen, u_lightOn);
+    vec3 nightBase = vec3(rgb.r * 0.50 + 0.05, rgb.g * 0.60 + 0.07, rgb.b * 0.76 + 0.11);
+    vec3 nightShadow = mix(nightBase, vec3(0.09, 0.15, 0.26), 0.24 * (1.0 - moonExposure));
+    vec3 silverRim = vec3(0.78, 0.90, 1.0) * (moonEdge * (0.38 + 0.20 * glint) + 0.065 * glint) * moonExposure;
+    vec3 coolSheen = vec3(0.50, 0.72, 0.90) * (0.08 * moonExposure);
+    vec3 outRgb = u_isMid > 0.5 ? mix(nightShadow, nightBase * 0.86 + coolSheen * 0.35, u_lightOn) : mix(nightShadow, nightShadow + silverRim + coolSheen, u_lightOn);
     col.rgb = clamp(outRgb, 0.0, 1.0) * col.a;
   }
   gl_FragColor = col * u_alpha;
@@ -1291,7 +1325,7 @@ function createBambooRig(gl) {
     for (const tw of twigs) shedSum += tw.snowShed;
     const culmShed = clamp(shedSum / twigs.length * 1.15, 0, 0.72);
 
-    // 0. Level 0: Distant misty bamboo wash (slightly boosted presence on both themes)
+    // 0. Level 0: Hand-painted diluted watercolor bamboo grove backdrop (mist.png)
     if (dryArtwork.mistTex) {
       const M = G.mist, U = M.U;
       gl.useProgram(M.prog);
@@ -1302,20 +1336,17 @@ function createBambooRig(gl) {
       gl.uniform4f(U.u_rect, rectArgs[0], rectArgs[1], rectArgs[2], rectArgs[3]);
       gl.uniform2f(U.u_size, gl.canvas.width, gl.canvas.height);
       gl.uniform4f(U.u_uvBounds, 0, 0, 1, 1);
-      gl.uniform1f(U.u_sway, bends[0] * 1.4);
+      gl.uniform1f(U.u_sway, bends[0] * 1.15);
       gl.uniform1f(U.u_alpha, 1.0);
       gl.uniform1f(U.u_isMist, 1);
-      gl.uniform1f(U.u_isBg, 1);
-      gl.uniform1f(U.u_bgSoft, 1.0);
+      gl.uniform1f(U.u_isBg, 0);
+      gl.uniform1f(U.u_bgSoft, 0.0);
       gl.uniform1f(U.u_sprayShed, 0);
       gl.uniform1f(U.u_seed, 0);
       gl.drawArrays(gl.TRIANGLES, 0, G.mistGrid.count);
     }
 
-    // 0b. Level 0.5: Lush non-interactive atmospheric background bamboo grove
-    drawBgGrove(G, rectArgs, dryArtwork, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag, darkFlag, bgSway);
-
-    // 1. Level 2 (behind culms): soft background depth twigs
+    // 1. Level 2 (behind culms): 4 soft midground twigs bridging into the mist grove
     drawSprigBatch(G, rectArgs, artwork, dryArtwork, elapsed, snowMode, snowCover, rainWet, duskMode, nightMode, lightFlag, darkFlag, true);
 
     // 2. Level 1: Structural bare bamboo culms & arching cane
@@ -1401,15 +1432,14 @@ function createBambooRig(gl) {
     }
   }
 
-  // Real live drip sites bound directly to lowest-hanging twigs & hero tips!
+  // Real live drip sites bound directly to lowest-hanging foreground twigs & hero tips!
   function getDripSites() {
-    const dripTwigs = [3, 4, 6, 8, 9, 10];
+    const dripTwigs = [4, 5, 6, 8, 10, 13, 14, 15];
     const tips = dripTwigs.map((idx, i) => {
       const tw = twigs[idx];
-      return { px: tw.tipX, py: tw.tipY, layer: 2, score: 1.5 - i * 0.08, kind: 'twig', idx };
+      return { px: tw.tipX, py: tw.tipY, layer: 2, score: 1.5 - i * 0.06, kind: 'twig', idx };
     });
-    // Also add 4 low hero tips for richer raindrop cadence
-    [0, 2, 5, 11].forEach((hi, i) => {
+    [0, 2, 6, 13].forEach((hi, i) => {
       const hl = heroLeaves[hi];
       if (!hl) return;
       tips.push({ px: hl.tipX, py: hl.tipY, layer: 2, score: 1.1 - i * 0.05, kind: 'hero', idx: hi });
