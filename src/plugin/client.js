@@ -992,6 +992,7 @@ window.__ModuleLoader__.load({
           if (cancelled) return
           syncTreeAnchor()
           rt.ready = true
+          if (rt.agentLevel > 0 && typeof engine.setAgentWind === 'function') engine.setAgentWind(rt.agentLevel)
           const savedLayout = readTreeLayout()
           if (savedLayout && engine.setTreeLayout) engine.setTreeLayout(savedLayout)
           rt.refreshTheme()
@@ -1130,6 +1131,154 @@ window.__ModuleLoader__.load({
       return h(CanopyView, { rt, snapshot })
     }
 
+    // Only two agent signals move the tree: a run beginning, and reasoning
+    // output. Both use the existing wind field, so bending and leaf fall follow it.
+    const AGENT_WIND = {
+      openingGust: .46,
+      thoughtGain: .00032,
+      thoughtMax: .28,
+      thoughtIdleMs: 900,
+    }
+
+    function reasoningChars(text) {
+      return typeof text === 'string' ? Array.from(text).length : 0
+    }
+
+    function createAgentWind(ctx, rt) {
+      const cfg = AGENT_WIND
+      let disposed = false
+      let sessionId
+      let offEvents = null
+      let offSession = null
+      let offCurrent = null
+      let revision = -1
+      let thoughtChars = 0
+      let thoughtTimer = 0
+      let wasRunning = false
+
+      function emitLevel(value) {
+        const next = Math.max(0, Math.min(cfg.thoughtMax, value))
+        if (Math.abs(next - rt.agentLevel) < .00015) return
+        rt.agentLevel = next
+        if (rt.engine && rt.ready && typeof rt.engine.setAgentWind === 'function') rt.engine.setAgentWind(next)
+      }
+
+      function emitOpening() {
+        if (!rt.engine || !rt.ready || typeof rt.engine.triggerAgentGust !== 'function') return
+        rt.engine.triggerAgentGust(cfg.openingGust)
+      }
+
+      function clearThought() {
+        clearTimeout(thoughtTimer)
+        thoughtTimer = 0
+        thoughtChars = 0
+        emitLevel(0)
+      }
+
+      function resetThoughtSoon() {
+        clearTimeout(thoughtTimer)
+        thoughtTimer = setTimeout(() => {
+          thoughtTimer = 0
+          thoughtChars = 0
+          emitLevel(0)
+        }, cfg.thoughtIdleMs)
+      }
+
+      function receiveChunk(chunk) {
+        if (disposed || document.hidden || !wasRunning || !chunk) return
+        if (chunk.type === 'reasoning-delta') {
+          const chars = reasoningChars(chunk.text)
+          if (!chars) return
+          thoughtChars += chars
+          emitLevel(thoughtChars * cfg.thoughtGain)
+          resetThoughtSoon()
+        } else if ((chunk.type === 'block-end' && chunk.block && chunk.block.type === 'reasoning') || chunk.type === 'finish') {
+          clearThought()
+        }
+      }
+
+      function detachSession() {
+        if (offEvents) offEvents()
+        if (offSession) offSession()
+        offEvents = null
+        offSession = null
+        sessionId = undefined
+        revision = -1
+        wasRunning = false
+        clearThought()
+      }
+
+      function attachSession(id) {
+        if (id === sessionId && offEvents) return
+        detachSession()
+        sessionId = id
+        if (id === undefined || !ctx.sessions || typeof ctx.sessions.binding !== 'function') return
+        const binding = ctx.sessions.binding(id)
+        if (!binding) return
+        const events = binding.eventSource
+        const session = binding.session
+        if (!events || !session) return
+        revision = events.getSnapshot().revision
+        offEvents = events.subscribe(() => {
+          if (disposed) return
+          const window = events.getSnapshot()
+          if (window.revision === revision) return
+          revision = window.revision
+          const change = window.change
+          if (change.kind === 'append') {
+            for (const entry of change.entries) {
+              if (entry.type !== 'transient') continue
+              const event = entry.event
+              if (!event || event.type !== 'assistant/live-chunk') continue
+              receiveChunk(event.data && event.data.chunk)
+            }
+          } else if (change.kind === 'replace' || change.kind === 'settle-assistant') {
+            clearThought()
+          }
+        })
+        wasRunning = Boolean(session.getSnapshot() && session.getSnapshot().running)
+        offSession = typeof session.subscribe === 'function'
+          ? session.subscribe(() => {
+            if (disposed) return
+            const nowRunning = Boolean(session.getSnapshot() && session.getSnapshot().running)
+            if (nowRunning && !wasRunning) {
+              clearThought()
+              if (!document.hidden) emitOpening()
+            } else if (wasRunning && !nowRunning) {
+              clearThought()
+            }
+            wasRunning = nowRunning
+          })
+          : null
+      }
+
+      const current = ctx.uiSession && ctx.uiSession.adapter && ctx.uiSession.adapter.current
+      if (current && typeof current.subscribe === 'function') {
+        const readCurrent = () => {
+          if (disposed) return
+          const snapshot = current.getSnapshot()
+          const key = snapshot && typeof snapshot.key === 'string' ? snapshot.key : undefined
+          attachSession(key)
+        }
+        offCurrent = current.subscribe(readCurrent)
+        readCurrent()
+      }
+
+      const onVisibilityChange = () => {
+        if (!disposed && document.hidden) clearThought()
+      }
+      document.addEventListener('visibilitychange', onVisibilityChange)
+
+      return function disposeAgentWind() {
+        if (disposed) return
+        disposed = true
+        if (offCurrent) offCurrent()
+        offCurrent = null
+        document.removeEventListener('visibilitychange', onVisibilityChange)
+        detachSession()
+      }
+    }
+
     let styleOwner = 0
 
     function ensureStyle(owner) {
@@ -1156,6 +1305,7 @@ window.__ModuleLoader__.load({
         visible: false,
         scene: null,
         appliedScene: null,
+        agentLevel: 0,
         themeDisposer: null,
         scheduleRefresh() {},
         refreshTheme() {},
@@ -1238,6 +1388,7 @@ window.__ModuleLoader__.load({
       rt.scheduleRefresh = scheduleRefresh
 
       ctx.effect(() => ctx.locale.register(NS, STRINGS), 'dsh-tree: dictionaries')
+      ctx.effect(() => createAgentWind(ctx, rt), 'dsh-tree: agent wind')
 
       ctx.slots.inject('shell.overlay', () => ctx.slots.register({
         name: 'shell.overlay',
@@ -1311,7 +1462,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'locale', 'theme'],
+      inject: ['slots', 'locale', 'theme', 'sessions', 'uiSession'],
       apply,
     }
   },

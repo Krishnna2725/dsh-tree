@@ -97,6 +97,14 @@ function createCanopyEngine(env) {
       pointerWindForget();
       rainWash.clearWakes();
     },
+    setAgentWind(level) {
+      if (disposed) return;
+      setAgentWind(level);
+    },
+    triggerAgentGust(strength) {
+      if (disposed) return;
+      triggerAgentGust(strength);
+    },
     hitTest: (clientX, clientY) => !disposed && canopyHitTest(clientX, clientY),
     destroy() {
       if (disposed) return;
