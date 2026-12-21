@@ -68,6 +68,10 @@ window.__ModuleLoader__.load({
         'scene.snow': '下雪',
         'scene.dusk': '晚霞',
         'scene.night': '月夜',
+        'appearance': '外观模式',
+        'appearanceLight': '浅色',
+        'appearanceDark': '深色',
+        'appearanceNight': '月夜固定为深色',
         'tree': '树种',
         'tree.maple': '秋枫',
         'tree.bamboo': '青竹',
@@ -124,6 +128,10 @@ window.__ModuleLoader__.load({
         'scene.snow': 'Snow',
         'scene.dusk': 'Dusk',
         'scene.night': 'Moonlit night',
+        'appearance': 'Appearance',
+        'appearanceLight': 'Light',
+        'appearanceDark': 'Dark',
+        'appearanceNight': 'Moonlit night stays dark',
         'tree': 'Tree',
         'tree.maple': 'Maple',
         'tree.bamboo': 'Bamboo',
@@ -487,6 +495,22 @@ window.__ModuleLoader__.load({
         }, sceneName(scene, t))))
     }
 
+    function AppearanceButtons({ t, value, disabled, onChange }) {
+      const choices = [
+        ['light', t('appearanceLight')],
+        ['dark', t('appearanceDark')],
+      ]
+      return h('div', { className: 'wc-scenes', role: 'group', 'aria-label': t('appearance') },
+        choices.map(([id, label]) => h('button', {
+          key: id,
+          type: 'button',
+          className: 'wc-scene' + (value === id ? ' is-active' : ''),
+          'aria-pressed': value === id,
+          disabled: Boolean(disabled),
+          onClick: () => { if (!disabled && value !== id) onChange(id) },
+        }, label)))
+    }
+
     function SettingsSection({ rt }) {
       const snapshot = useSnapshot(rt)
       const t = rt.t
@@ -824,6 +848,8 @@ window.__ModuleLoader__.load({
       const preferences = state ? state.preferences : { follow: true, scene: 'clear', showTree: true, tree: 'maple', font: 'serif', customFont: '' }
       const selectedTree = TREES.includes(preferences.tree) ? preferences.tree : 'maple'
       const selectedScene = state ? (preferences.follow ? state.resolvedScene : preferences.scene) : 'clear'
+      const nightLocked = selectedScene === 'night'
+      const colorScheme = nightLocked ? 'dark' : (rt.colorScheme || 'light')
 
       useLayoutEffect(() => {
         const node = ref.current
@@ -865,7 +891,7 @@ window.__ModuleLoader__.load({
       }, [close])
 
       function changeScene(scene) {
-        void rt.store.setPreferences({ scene }).then((next) => { if (next) close() })
+        void rt.store.setPreferences({ scene })
       }
 
       return h('div', {
@@ -885,7 +911,7 @@ window.__ModuleLoader__.load({
           t,
           value: selectedTree,
           disabled: controlsDisabled,
-          onChange: (tree) => { void rt.store.setPreferences({ tree }).then((next) => { if (next) close() }) },
+          onChange: (tree) => { void rt.store.setPreferences({ tree }) },
         }),
         h('div', { className: 'wc-divider' }),
         h('div', { className: 'wc-menu-row' }, [
@@ -924,6 +950,17 @@ window.__ModuleLoader__.load({
             onChange: (next) => { void rt.store.setPreferences({ showTree: next }) },
           }),
         ]),
+        h('div', { className: 'wc-divider' }),
+        h('div', { className: 'wc-between' }, [
+          h('span', { className: 'wc-label' }, t('appearance')),
+          nightLocked ? h('span', { className: 'wc-note' }, t('appearanceNight')) : null,
+        ]),
+        h(AppearanceButtons, {
+          t,
+          value: colorScheme,
+          disabled: nightLocked,
+          onChange: (scheme) => { rt.setColorScheme(scheme) },
+        }),
         h('div', { className: 'wc-divider' }),
         h('div', { className: 'wc-actions' }, [
           h('button', {
@@ -1447,11 +1484,21 @@ window.__ModuleLoader__.load({
         scene: null,
         tree: null,
         appliedScene: null,
+        colorScheme: ctx.theme.getTheme().active.colorScheme,
         agentLevel: 0,
         themeDisposer: null,
         scheduleRefresh() {},
         refreshTheme() {},
         applyScene() {},
+        setColorScheme(next) {
+          if (next !== 'light' && next !== 'dark') return
+          if (next === ctx.theme.getTheme().active.colorScheme) return
+          try {
+            ctx.theme.setTheme(next)
+          } catch (error) {
+            console.error('[dsh-tree] color scheme failed', error)
+          }
+        },
       }
       let disposed = false
       let timer = 0
@@ -1492,6 +1539,11 @@ window.__ModuleLoader__.load({
         if (disposed) return
         const snap = store.getSnapshot()
         if (!snap.state && snap.loading) return
+        const scheme = ctx.theme.getTheme().active.colorScheme
+        if (rt.colorScheme !== scheme) {
+          rt.colorScheme = scheme
+          queueMicrotask(() => { if (!disposed) store.poke() })
+        }
         const scene = snap.state && SCENES.includes(snap.state.resolvedScene) ? snap.state.resolvedScene : 'clear'
         if (scene !== rt.appliedScene) {
           // overrideTokens() publishes synchronously; mark the scene before
@@ -1509,7 +1561,6 @@ window.__ModuleLoader__.load({
             rt.themeDisposer = null
           }
         }
-        const scheme = ctx.theme.getTheme().active.colorScheme
         const dark = scene === 'night' || scheme === 'dark'
         document.body.toggleAttribute('data-ds-dark-theme', dark)
         document.documentElement.style.colorScheme = dark ? 'dark' : 'light'

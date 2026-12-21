@@ -151,13 +151,13 @@ const patch = `- insert:
 const localeZh = {
   meta: {
     title: '一棵树',
-    description: '在主界面种一棵随天气变化的树：支持秋枫与青竹，晴朗、下雨、下雪、晚霞、月夜五种场景，跟随实况天气与本地昼夜，并让 DSH 界面配色一起变化。可在设置或右键菜单中切换树种、开关「跟随实况」、显示或隐藏树、手动选择场景、搜索城市或定位。',
+    description: '在主界面种一棵随天气变化的树：支持秋枫与青竹，晴朗、下雨、下雪、晚霞、月夜五种场景，跟随实况天气与本地昼夜，并让 DSH 界面配色一起变化。可在设置或右键菜单中切换树种与场景、快捷切换浅色或深色外观、开关「跟随实况」与显示、搜索城市或定位。',
   },
 }
 const localeEn = {
   meta: {
     title: 'dsh-tree',
-    description: 'A living watercolor tree (maple or bamboo) for DeepSeek Harness. Clear, rain, snow, dusk and moonlit night follow live weather and local daylight while the DSH interface palette changes with them.',
+    description: 'A living watercolor tree (maple or bamboo) for DeepSeek Harness. Clear, rain, snow, dusk and moonlit night follow live weather and local daylight while the DSH interface palette changes with them. Switch tree, scene or light/dark appearance from the right-click menu.',
   },
 }
 const pluginReadme = `# 一棵树 · dsh-tree
@@ -171,8 +171,10 @@ const pluginReadme = `# 一棵树 · dsh-tree
 - **字体切换**：界面字体默认优先思源宋体并回退系统宋体，可在设置中切换默认 / 宋体 / 楷体 / 自定义本机字体（代码块保持等宽）。
 - **跟随实况**：开启后根据所在城市天气、日出日落与当地时间，自动选择晴朗、下雨、下雪、晚霞或月夜；关闭后可手动选景。
 - **显示一棵树**：隐藏树，不改界面配色与偏好设置；停用插件请在 DSH 插件列表中操作。
+- **外观模式**：右键菜单可快捷切换浅色 / 深色，沿用 DSH 的主题偏好；月夜固定深色，退出月夜后恢复你原本的浅色或深色设置。
 - **位置与大小**：右键树选择「调整位置和大小」，拖动框内移动，拖四角等比缩放。按 Esc、「完成调整」或点击框外结束；可随时恢复默认位置和大小。设置保存在当前浏览器。
-- **风与落叶**：鼠标划过树会带动枝叶；快速来回滑动会掀起阵风，风越强，落叶越多、飘得越远。雨天叶片湿重更早脱落，雪天叶上的积雪会让下落更迟缓。
+- **右键菜单**：选择树种、场景或外观模式后菜单不会自动关闭，点 ×、菜单外或按 Esc 收起。
+- **风与落叶**：鼠标划过树会带动枝叶；快速来回滑动会掀起阵风，风越强，落叶越多、飘得越远。雨天叶片湿重更早脱落，雪天叶上的积雪会让下落更迟缓。Agent 的风减弱后会缓息，所有天气下枝叶都保留轻微微风摆动。
 - 天气每 15 分钟自动更新，也可手动刷新、搜索城市或按 IP 自动定位。
 `
 

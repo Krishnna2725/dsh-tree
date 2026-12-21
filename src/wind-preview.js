@@ -295,10 +295,27 @@ const pointerWind={fronts:[],leafDebt:0,lastTime:0,lastX:0,lastY:0,lastMoveTime:
 // and leaf flux already carry through to rain and snow.
 const agentWind={target:0,level:0,fronts:[]};
 
+// A very light air current never fully leaves the crown. It sits far below a
+// real gust, rises gently after a scene starts, and keeps drifting through the
+// leaves after the last strong front is gone, so wind fades into a living breeze
+// instead of a freeze. The spatial phase lets the tips breathe a beat behind the
+// trunk while the three slow waves keep the result from ticking like a metronome.
+function restWindAt(t,x){
+  if(t<=0)return 0;
+  const local=t-(1-clamp(x))*.32;
+  const rise=smooth(local/3.4);
+  if(rise<=0)return 0;
+  const drift=.026+.011*Math.sin(local*.11+x*1.1+.9);
+  const swell=.62*Math.sin(local*.37+x*2.1+.35)
+    +.26*Math.sin(local*.61-x*3.0+1.3)
+    +.12*Math.sin(local*1.04+x*1.2+.8);
+  return rise*drift*(.44+.56*(.5+.5*swell));
+}
+
 function liveWindAt(t,x){
   if(t<=0)return 0;
   const localTime=t-(1-clamp(x))*.28;
-  let force=0;
+  let force=restWindAt(t,x);
   for(const front of pointerWind.fronts)force+=front.amp*gustShape(localTime,front);
   for(const front of agentWind.fronts)force+=front.amp*gustShape(localTime,front);
   if(agentWind.level>0){
@@ -1928,9 +1945,12 @@ const foregroundLayer = (() => {
   // a background flux and change how readily a gust can take a leaf.
   function stepWind(dt){
     if(dt<=0||!playing||paused)return;
-    const follow=1-Math.exp(-dt*(agentWind.target>agentWind.level?7:1.35));
+    // Engage eagerly, let go slowly. A longer release time constant gives the
+    // final swell time to travel through the crown instead of collapsing at the
+    // moment the thought (or session) stops driving the wind.
+    const follow=1-Math.exp(-dt*(agentWind.target>agentWind.level?7:.55));
     agentWind.level+=(agentWind.target-agentWind.level)*follow;
-    if(Math.abs(agentWind.target-agentWind.level)<.0005)agentWind.level=agentWind.target;
+    if(Math.abs(agentWind.target-agentWind.level)<.0002)agentWind.level=agentWind.target;
     if(reduce.matches||!plan)return;
     pointerWind.fronts=pointerWind.fronts.filter(front=>elapsed<front.start+front.rise+front.hold+front.fall+.16);
     agentWind.fronts=agentWind.fronts.filter(front=>elapsed<front.start+front.rise+front.hold+front.fall+.16);
