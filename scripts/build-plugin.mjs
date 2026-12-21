@@ -35,6 +35,7 @@ const weather = {}
 for (const kind of ['rain', 'snow', 'dusk', 'night']) weather[kind] = assetManifest.weather[kind]
 const trees = {
   maple: { layers: treeLayers, atlas: assetManifest.base.atlas, weather },
+  ...(assetManifest.bamboo ? { bamboo: assetManifest.bamboo } : {}),
 }
 const wash = assetManifest.weather.rain.wash
 
@@ -49,6 +50,7 @@ const retainedTop = windSource.slice(0, topEnd).trimEnd()
 const foreground = windSource.slice(foregroundStart, foregroundEnd).trimEnd()
 const helpers = [
   read('src/canopy-brush.js'),
+  read('src/canopy-bamboo.js'),
   read('src/canopy-weather.js'),
   read('src/canopy-light.js'),
 ]
@@ -75,6 +77,7 @@ loadBaseArtwork(currentTree).then(base => {
 `
 let body = [...helpers, retainedTop, foreground, boot].join('\n')
 body = body.replace('const trees = __TREES__;', () => `const trees = ${JSON.stringify(trees)};`)
+body = body.replace("let currentTree = 'maple';", () => "let currentTree = trees[__initialTree] ? __initialTree : 'maple';")
 body = body.replace('const sharedWashSrc = __SHARED_WASH__;', () => `const sharedWashSrc = ${JSON.stringify(wash)};`)
 body = body.replace('sharedWashImage.src = sharedWashSrc;', () => 'sharedWashImage.src = __assetBase + sharedWashSrc;')
 body = body.replace('image.src=src;', () => 'image.src=__assetBase + src;')
@@ -148,22 +151,23 @@ const patch = `- insert:
 const localeZh = {
   meta: {
     title: '一棵树',
-    description: '在主界面种一棵随天气变化的树：晴朗、下雨、下雪、晚霞、月夜五种场景，跟随实况天气与本地昼夜，并让 DSH 界面配色一起变化。可在设置中开关「跟随实况」、显示或隐藏树、手动选择场景、搜索城市或定位。',
+    description: '在主界面种一棵随天气变化的树：支持秋枫与青竹，晴朗、下雨、下雪、晚霞、月夜五种场景，跟随实况天气与本地昼夜，并让 DSH 界面配色一起变化。可在设置或右键菜单中切换树种、开关「跟随实况」、显示或隐藏树、手动选择场景、搜索城市或定位。',
   },
 }
 const localeEn = {
   meta: {
     title: 'dsh-tree',
-    description: 'A living watercolor tree for DeepSeek Harness. Clear, rain, snow, dusk and moonlit night follow live weather and local daylight while the DSH interface palette changes with them.',
+    description: 'A living watercolor tree (maple or bamboo) for DeepSeek Harness. Clear, rain, snow, dusk and moonlit night follow live weather and local daylight while the DSH interface palette changes with them.',
   },
 }
 const pluginReadme = `# 一棵树 · dsh-tree
 
-为 DeepSeek Harness 打造的水彩树。默认位于主会话区右上角，随实况天气与昼夜切换场景，并联动调整界面配色。
+为 DeepSeek Harness 打造的水彩树，支持秋枫与青竹。默认位于主会话区右上角，随实况天气与昼夜切换场景，并联动调整界面配色。
 
 ## 使用
 
 - 在「设置 → 一棵树」打开完整设置，或右键点击树打开快捷菜单。
+- **树种**：可在秋枫与青竹之间切换。
 - **跟随实况**：开启后根据所在城市天气、日出日落与当地时间，自动选择晴朗、下雨、下雪、晚霞或月夜；关闭后可手动选景。
 - **显示一棵树**：隐藏树，不改界面配色与偏好设置；停用插件请在 DSH 插件列表中操作。
 - **位置与大小**：右键树选择「调整位置和大小」，拖动框内移动，拖四角等比缩放。按 Esc、「完成调整」或点击框外结束；可随时恢复默认位置和大小。设置保存在当前浏览器。

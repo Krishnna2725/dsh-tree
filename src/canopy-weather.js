@@ -642,15 +642,15 @@ function createRainWash(canvas) {
   };
 }
 
-function createCanopyWeather(canvas, sites, legacy = false, onDripEvent = null) {
+function createCanopyWeather(canvas, sites, legacy = false, onDripEvent = null, cadenceScale = 1) {
   const ctx = canvas.getContext('2d');
   let drawn = false;
   const pots = sites.tips.map((site, i) => {
-    const start = .45 + (i * 1.15) % 3.60;
+    const start = (.45 + (i * 1.15) % 3.60) * cadenceScale;
     // More exposed top-ranked tips fill slightly faster; secondary tips join as rain intensifies.
     const capacity = legacy
       ? (3.55 + (i * .59) % 1.65)
-      : (2.35 + (i * .47) % 1.25 + i * .16);
+      : (2.35 + (i * .47) % 1.25 + i * .16) * cadenceScale;
     const threshold = legacy ? 0 : Math.max(0, (i - 2) * .095);
     const releases = [];
     if (legacy) {
@@ -810,8 +810,8 @@ function createCanopyWeather(canvas, sites, legacy = false, onDripEvent = null) 
           onDripEvent({ type: 'release', site, power: dropScale });
         }
         pot.lastCycle = cycle;
-        if (mass > .44 && strength > .01) {
-          liveLoads.push({ site, load: clamp((mass - .44) / .56, 0, 1) * tipActive });
+        if (mass > .58 && strength > .01) {
+          liveLoads.push({ site, load: clamp((mass - .58) / .42, 0, 1) * tipActive });
         }
       }
       let previousRelease = NaN;

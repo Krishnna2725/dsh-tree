@@ -6,6 +6,7 @@ function createCanopyEngine(env) {
   const requestAnimationFrame = env.requestAnimationFrame;
   const cancelAnimationFrame = env.cancelAnimationFrame;
   const __assetBase = env.assetBase || '';
+  const __initialTree = env.initialTree || 'maple';
   let disposed = false;
 
   function handleVisibilityChange() {
@@ -19,6 +20,8 @@ function createCanopyEngine(env) {
       brushLast = 0;
       brushAccumulator = 0;
       brush.clear();
+      bambooRig?.clear();
+      clearPointerWindState();
       rainWash.clearWakes();
       foregroundLayer.clearBrushLeaves();
     } else if (playing) {
@@ -54,6 +57,12 @@ function createCanopyEngine(env) {
       if (disposed) return;
       await start(kind);
     },
+    setTree: async (treeId, targetScene) => {
+      if (disposed) return;
+      await ready;
+      if (disposed) return;
+      await selectTree(treeId, targetScene ?? mode);
+    },
     setDark(value) {
       if (disposed) return;
       setTheme(Boolean(value));
@@ -85,7 +94,9 @@ function createCanopyEngine(env) {
       if (disposed) return false;
       if (!loaded || !scene || !activeArtwork || reduce.matches || document.hidden) return false;
       let awake = pointerWindMove(x, y, timeStamp);
-      if (brush.move(x, y, timeStamp, scene, activeArtwork.hit, foregroundLayer.foregroundHit, mode === 'snow')) awake = true;
+      if (currentTree === 'bamboo' && bambooRig) {
+        if (bambooRig.move(x, y, timeStamp, scene, activeArtwork.hit, mode === 'snow')) awake = true;
+      } else if (brush.move(x, y, timeStamp, scene, activeArtwork.hit, foregroundLayer.foregroundHit, mode === 'snow')) awake = true;
       if ((mode === 'rain' || mode === 'snow' || mode === 'dusk' || mode === 'night') &&
           rainWash.pointerMove(x, y, timeStamp, scene)) awake = true;
       if (awake) wake();
@@ -94,6 +105,7 @@ function createCanopyEngine(env) {
     pointerLeave() {
       if (disposed) return;
       brush.forgetPointer();
+      bambooRig?.forgetPointer();
       pointerWindForget();
       rainWash.clearWakes();
     },

@@ -584,7 +584,7 @@ const treeConfigs = {
   },
   bamboo: {
     label: '青竹',
-    looseLeafScale: .08,
+    looseLeafScale: .42,
     freqScale: 1.18,
     woodPaths: [[[[1580,0,20],[1400,200,15]]],[[[1580,0,20],[1400,200,15]]],[[[1580,0,20],[1400,200,15]]]],
     brushBranches: normalizeBrushBranches([[[580,250],[310,395],[220,78]]]),
@@ -961,7 +961,7 @@ function loadWeatherArtwork(treeId,kind){
         atlas:null,
         wash:rain?sharedWashImage:null,
         snowTex:false,
-        rain:rain?createCanopyWeather($('weather-layer'),sites,false,dripCb):null,
+        rain:rain?createCanopyWeather($('weather-layer'),sites,false,dripCb,2.8):null,
         snow:null,
       };
     });
@@ -1380,12 +1380,12 @@ async function start(next){
   updateControls();
   if(playing||canAnimateAmbient())wake();
 }
-async function selectTree(treeId){
+async function selectTree(treeId,targetMode=mode){
   if(!loaded||treeId===currentTree||!trees[treeId])return;
   const wanted=++selection;
   clearTimeout(timer);timer=0;
   artworkError='';
-  pendingMode=mode;
+  pendingMode=targetMode;
   updateControls();
   let nextBase;
   try{
@@ -1409,7 +1409,7 @@ async function selectTree(treeId){
   brush.setTree(cfg.brushBranches,cfg.freqScale);
   bambooRig?.clear();
   foregroundLayer.setTree(cfg,trees[treeId].atlas);
-  let nextMode=mode;
+  let nextMode=targetMode;
   if((nextMode==='rainLegacy'||nextMode==='snowLegacy')&&!weatherArt[nextMode]){
     nextMode=nextMode==='rainLegacy'?'rain':'snow';
   }
@@ -1674,8 +1674,9 @@ const foregroundLayer = (() => {
     const phase=profile?.phase??leafPhase;
     const glidePeriod=2.3+1.0*Math.abs(Math.sin(phase*1.3));
     const glideFreq=2*Math.PI/glidePeriod;
+    const sail=profile?.sail??.85;
     const terminal=profile?.terminal??(52+14*Math.abs(Math.cos(phase)));
-    const swayAmp=42+20*Math.abs(Math.sin(phase*.7));
+    const swayAmp=profile?.swayAmp??(42+20*Math.abs(Math.sin(phase*.7)));
     let x=start.x, y=start.y, angle=start.angle;
     let [vx,vy]=velocity;
     const flight=[[x,y,angle,1]];
@@ -1686,8 +1687,8 @@ const foregroundLayer = (() => {
       const sway=Math.sin(age*glideFreq+phase);
       const swayVel=Math.cos(age*glideFreq+phase);
       // Graceful low-frequency "之"字形 bamboo leaf slip: glides sideways, slows & banks at each apex.
-      const airX=direction*(26+46*gust)+swayAmp*sway;
-      const airY=terminal*(.76+.34*Math.abs(swayVel))-16*gust;
+      const airX=direction*(22+64*sail*gust)+swayAmp*sway;
+      const airY=terminal*(.76+.34*Math.abs(swayVel))-22*sail*gust;
       vx+=(airX-vx)*Math.min(1,2.2*airStep);
       vy+=(airY-vy)*Math.min(1,2.0*airStep);
       x+=vx*airStep;
@@ -1705,12 +1706,18 @@ const foregroundLayer = (() => {
 
   function makeFlight(wind,n,release,profile){
     if(currentTree==='bamboo'&&bambooRig){
-      const detached=bambooRig.detachHeroLeaf(performance.now(),n.sprayIdx??-1);
+      const detached=bambooRig.detachHeroLeaf(performance.now(),n.sprayIdx??-1,n.heroIdx??-1);
       if(detached){
-        profile.attached=true;
+        const bp=bambooLeafProfile(detached.phase);
+        if(profile){
+          Object.assign(profile,bp,{
+            attached:true,
+            detachedSite:{sprite:detached.sprite,sx:detached.sx,sy:detached.sy,kind:'leaf'},
+          });
+        }
         const start={x:detached.x,y:detached.y,angle:detached.angle};
         const vel=[detached.vx-12,Math.max(10,detached.vy+10)];
-        return bambooLeafTrajectory(start,vel,profile,detached.phase,(x,y,age,depth)=>{
+        return bambooLeafTrajectory(start,vel,profile??bp,detached.phase,(x,y,age,depth)=>{
           const time=release+age-depth*.18;
           return {force:localWind(wind,time,clamp(x/artworkWidth))*clamp(intensity/.64,0,1.4)*(1-.25*depth),direction:-1,time};
         });
@@ -1768,7 +1775,7 @@ const foregroundLayer = (() => {
     if(age<0 || age>=flightTime)return;
     const key=profile??n;
     if(!wind.flights.has(key))wind.flights.set(key,makeFlight(wind,n,release,profile));
-    paintFlight(wind.flights.get(key),n,age,scale,profile);
+    paintFlight(wind.flights.get(key),profile?.detachedSite||n,age,scale,profile);
   }
 
   function paintFlight(path,n,age,scale,profile){
@@ -1795,6 +1802,12 @@ const foregroundLayer = (() => {
     return {phase,sail:.70+.51*random(),terminal:69+44*random(),glide:2*random()-1,turn:.75+.65*random(),depth:.55+.42*random(),size:.78+.56*random()};
   }
 
+  function bambooLeafProfile(phase){
+    if(mode==='rain')return {phase,sail:.42,terminal:88+18*random(),swayAmp:20+8*Math.abs(Math.sin(phase)),depth:.94,size:1};
+    if(mode==='snow')return {phase,sail:.28,terminal:42+12*random(),swayAmp:16+6*Math.abs(Math.sin(phase)),depth:.95,size:1};
+    return {phase,sail:.85,terminal:52+14*random(),swayAmp:42+20*Math.abs(Math.sin(phase*.7)),depth:.96,size:1};
+  }
+
   function leafWeatherSusceptibility(){
     if(mode==='rain')return .40+.24*continuousRainfallAt(elapsed,plan?.seed||0);
     if(mode==='snow')return .20+.34*snowCoverAt(elapsed,plan?.seed||0)+.08*continuousSnowfallAt(elapsed,plan?.seed||0);
@@ -1802,7 +1815,6 @@ const foregroundLayer = (() => {
   }
 
   function weatherLeafRate(){
-    if(currentTree==='bamboo')return 0;
     if(mode!=='rain'&&mode!=='snow')return 0;
     const seed=plan?.seed||0,factor=leafFactor();
     if(mode==='rain')return factor*.09*continuousRainfallAt(elapsed,seed);
@@ -1817,8 +1829,8 @@ const foregroundLayer = (() => {
         const w=Math.max(0,pointerWindAt(elapsed-(.06+.09*(1-c.y)),c.x))*leafExposure(c.x,c.y);
         if((mark-=w)<=0){site=c;break;}
       }
-      const detached=bambooRig.detachHeroLeaf(performance.now(),site.sprayIdx);
-      const profile={phase:(detached?.phase??site.phase)+random()*.8,sail:.85,terminal:52+14*random(),glide:(random()-.5)*.4,turn:.5,depth:.98,size:1,attached:Boolean(detached)};
+      const detached=bambooRig.detachHeroLeaf(performance.now(),site.sprayIdx,site.heroIdx);
+      const profile={...bambooLeafProfile((detached?.phase??site.phase)+random()*.8),attached:Boolean(detached)};
       const start=detached?{x:detached.x,y:detached.y,angle:detached.angle}:{x:site.px/sourceW*artworkWidth,y:site.py/sourceH*artworkHeight,angle:0};
       const vel=detached?[detached.vx-16,Math.max(10,detached.vy+12)]:[-18,14];
       const leafSite=detached?{sprite:detached.sprite,sx:detached.sx,sy:detached.sy,kind:'leaf'}:site;
@@ -1860,6 +1872,19 @@ const foregroundLayer = (() => {
   function releaseWeatherLeaf(){
     const rain=mode==='rain',seed=plan?.seed||0;
     const fall=rain?continuousRainfallAt(elapsed,seed):continuousSnowfallAt(elapsed,seed);
+    if(currentTree==='bamboo'&&bambooRig){
+      const detached=bambooRig.detachHeroLeaf(performance.now());
+      if(!detached)return;
+      const profile={...bambooLeafProfile(detached.phase),attached:true};
+      const start={x:detached.x,y:detached.y,angle:detached.angle};
+      const velocity=rain?[-6-fall*10,22+random()*8]:[(random()-.5)*8,8+random()*4];
+      const airflow=rain
+        ?(x,y,age)=>{const force=(.06+.10*fall)*Math.exp(-age/1.8)+pointerWindAt(elapsed+age,clamp(x/artworkWidth))*.45;return {force,direction:-1,time:elapsed+age};}
+        :(x,y,age)=>{const force=.02*Math.exp(-age/2.2)+pointerWindAt(elapsed+age,clamp(x/artworkWidth))*.32;return {force,direction:-1,time:elapsed+age};};
+      const leafSite={sprite:detached.sprite,sx:detached.sx,sy:detached.sy,kind:'leaf'};
+      gustLeaves.push({path:bambooLeafTrajectory(start,velocity,profile,detached.phase,airflow),start:elapsed,site:leafSite,profile});
+      return;
+    }
     const site=canopySites[Math.floor(random()*canopySites.length)];
     const phase=site.px*.028+random()*6.28,profile=leafProfile(phase);
     const {px,py,layer}=site;
@@ -2099,7 +2124,10 @@ const foregroundLayer = (() => {
     get windLeaves(){return gustLeaves;},
     get weatherLeafDebt(){return weatherLeafDebt;},
     clearWindLeaves,clearBrushLeaves(){brushLeaves.clear();clearWindLeaves();},
-    get sites(){return canopySites.map(site=>({x:site.px/sourceW,y:site.py/sourceH}));}};
+    get sites(){
+      if(currentTree==='bamboo'&&bambooRig)return bambooRig.getLiveSites().map(s=>({x:s.x,y:s.y}));
+      return canopySites.map(site=>({x:site.px/sourceW,y:site.py/sourceH}));
+    }};
 })();
 $('foreground').onchange=paint;
 $('light').onchange=()=>{if(loaded){previousBend=[NaN,NaN,NaN];paint();}};

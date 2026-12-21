@@ -140,9 +140,9 @@ test('normalizePreferences tolerates garbage field-by-field and returns a fresh 
   const defaults = { ...DEFAULT_PREFERENCES }
   assert.deepEqual(normalizePreferences(null), defaults)
   assert.deepEqual(normalizePreferences('junk'), defaults)
-  assert.deepEqual(normalizePreferences({ follow: false, scene: 'rain', showTree: false, extra: 1 }), { follow: false, scene: 'rain', showTree: false })
-  assert.deepEqual(normalizePreferences({ follow: 'no', scene: 'storm', showTree: 0 }), defaults)
-  assert.deepEqual(normalizePreferences({ follow: false, scene: 'snow' }), { follow: false, scene: 'snow', showTree: true })
+  assert.deepEqual(normalizePreferences({ follow: false, scene: 'rain', showTree: false, tree: 'bamboo', extra: 1 }), { follow: false, scene: 'rain', showTree: false, tree: 'bamboo' })
+  assert.deepEqual(normalizePreferences({ follow: 'no', scene: 'storm', showTree: 0, tree: 'pine' }), defaults)
+  assert.deepEqual(normalizePreferences({ follow: false, scene: 'snow' }), { follow: false, scene: 'snow', showTree: true, tree: 'maple' })
   const one = normalizePreferences(null)
   const two = normalizePreferences(null)
   assert.notEqual(one, two)
@@ -153,9 +153,9 @@ test('normalizePreferences tolerates garbage field-by-field and returns a fresh 
 
 test('validatePreferencesPatch accepts only known, correctly typed fields and copies the patch', () => {
   assert.deepEqual(validatePreferencesPatch({}), {})
-  assert.deepEqual(validatePreferencesPatch({ follow: false, showTree: true }), { follow: false, showTree: true })
+  assert.deepEqual(validatePreferencesPatch({ follow: false, showTree: true, tree: 'bamboo' }), { follow: false, showTree: true, tree: 'bamboo' })
   for (const scene of SCENES) assert.deepEqual(validatePreferencesPatch({ scene }), { scene })
-  const patch = { follow: false, scene: 'dusk', showTree: false }
+  const patch = { follow: false, scene: 'dusk', showTree: false, tree: 'maple' }
   const clean = validatePreferencesPatch(patch)
   assert.deepEqual(clean, patch)
   assert.notEqual(clean, patch)
@@ -172,6 +172,9 @@ test('validatePreferencesPatch accepts only known, correctly typed fields and co
     { follow: 0 },
     { showTree: 'yes' },
     { showTree: null },
+    { tree: 'pine' },
+    { tree: null },
+    { tree: 'bamboo ' },
     { scene: 'storm' },
     { scene: 'night ' },
     { scene: null },
@@ -203,7 +206,7 @@ test('getState bootstraps defaults, auto-detects IP once, fetches weather, and m
     'sun',
     'weather',
   ])
-  assert.deepEqual(state.preferences, { follow: true, scene: 'clear', showTree: true })
+  assert.deepEqual(state.preferences, { follow: true, scene: 'clear', showTree: true, tree: 'maple' })
   assert.deepEqual(state.location, HK_LOCATION)
   assert.equal('cnCode' in state.location, false)
   assert.equal('id' in state.location, false)
@@ -260,7 +263,7 @@ test('getState bootstraps defaults, auto-detects IP once, fetches weather, and m
   assert.equal(stateFile.manualLocation, null)
   assert.equal(stateFile.autoLocationFailures, 0)
   assert.equal(stateFile.autoLocationNextAttemptAt, null)
-  assert.deepEqual(stateFile.preferences, { follow: true, scene: 'clear', showTree: true })
+  assert.deepEqual(stateFile.preferences, { follow: true, scene: 'clear', showTree: true, tree: 'maple' })
   assert.equal(cacheFile.version, WEATHER_CACHE_VERSION)
   assert.equal(cacheFile.locationKey, '22.2783,114.1747')
   assert.equal(cacheFile.weather.fetchedAt, NOW0)
@@ -327,7 +330,7 @@ test('preferences persist across restarts, and hidden tree (showTree:false) neve
 
   h.clock.advance(1 * MINUTE)
   const hidden = await h.service.updatePreferences({ showTree: false })
-  assert.deepEqual(hidden.preferences, { follow: true, scene: 'clear', showTree: false })
+  assert.deepEqual(hidden.preferences, { follow: true, scene: 'clear', showTree: false, tree: 'maple' })
   assert.equal(h.upstream.calls.length, 2, 'preference updates do not touch the network')
   assert.equal(hidden.weather.fetchedAt, NOW0, 'weather cache is intact')
   assert.equal(hidden.nextRefreshAt, NOW0 + WEATHER_REFRESH_MS, 'refresh schedule is unchanged')
@@ -335,7 +338,7 @@ test('preferences persist across restarts, and hidden tree (showTree:false) neve
   assert.equal(hidden.resolvedScene, 'clear')
   assert.equal(hidden.dataStatus, 'live')
   let stateFile = await readJson(h.statePath)
-  assert.deepEqual(stateFile.preferences, { follow: true, scene: 'clear', showTree: false })
+  assert.deepEqual(stateFile.preferences, { follow: true, scene: 'clear', showTree: false, tree: 'maple' })
 
   // Even with the tree hidden, the weather refresh due at +15 min still runs.
   h.upstream.config.wmoCode = 71
@@ -349,8 +352,8 @@ test('preferences persist across restarts, and hidden tree (showTree:false) neve
   assert.equal(refreshed.dataStatus, 'live')
 
   // Manual follow mode: resolvedScene is exactly preferences.scene, independent of weather/sun.
-  const manual = await h.service.updatePreferences({ follow: false, scene: 'dusk' })
-  assert.deepEqual(manual.preferences, { follow: false, scene: 'dusk', showTree: false })
+  const manual = await h.service.updatePreferences({ follow: false, scene: 'dusk', tree: 'bamboo' })
+  assert.deepEqual(manual.preferences, { follow: false, scene: 'dusk', showTree: false, tree: 'bamboo' })
   assert.equal(manual.resolvedScene, 'dusk')
   assert.equal(manual.weather.kind, 'snow')
   assert.ok(manual.sun !== null)
@@ -365,13 +368,13 @@ test('preferences persist across restarts, and hidden tree (showTree:false) neve
   // Restart: preferences restored; nothing due before the next window.
   const restarted = await boot({}, { homeDir: home })
   const afterRestart = await restarted.service.getState()
-  assert.deepEqual(afterRestart.preferences, { follow: true, scene: 'night', showTree: false })
+  assert.deepEqual(afterRestart.preferences, { follow: true, scene: 'night', showTree: false, tree: 'bamboo' })
   assert.equal(restarted.upstream.calls.length, 0)
   assert.equal(afterRestart.weather.kind, 'snow')
   assert.equal(afterRestart.resolvedScene, 'snow')
   assert.equal(afterRestart.dataStatus, 'live')
   stateFile = await readJson(h.statePath)
-  assert.deepEqual(stateFile.preferences, { follow: true, scene: 'night', showTree: false })
+  assert.deepEqual(stateFile.preferences, { follow: true, scene: 'night', showTree: false, tree: 'bamboo' })
 })
 
 test('updatePreferences validates strictly, never half-applies a bad patch, and is network-free', async () => {
@@ -388,7 +391,7 @@ test('updatePreferences validates strictly, never half-applies a bad patch, and 
 
   // A fresh home: updating preferences first returns an offline-safe state without going online.
   const blank = await h.service.updatePreferences({})
-  assert.deepEqual(blank.preferences, { follow: true, scene: 'clear', showTree: true })
+  assert.deepEqual(blank.preferences, { follow: true, scene: 'clear', showTree: true, tree: 'maple' })
   assert.equal(blank.location, null)
   assert.equal(blank.weather, null)
   assert.equal(blank.sun, null)
@@ -406,15 +409,15 @@ test('updatePreferences validates strictly, never half-applies a bad patch, and 
   // A rejected mixed patch leaves the previously persisted preferences untouched.
   h.clock.advance(30 * SECOND)
   const accepted = await h.service.updatePreferences({ follow: false, showTree: false })
-  assert.deepEqual(accepted.preferences, { follow: false, scene: 'clear', showTree: false })
+  assert.deepEqual(accepted.preferences, { follow: false, scene: 'clear', showTree: false, tree: 'maple' })
   assert.equal(accepted.resolvedScene, 'clear')
   await assert.rejects(() => h.service.updatePreferences({ scene: 'rain', follow: 'yes' }), (error) => isWeatherError(error, 400, 'invalid_preferences'))
   const stateFile = await readJson(h.statePath)
-  assert.deepEqual(stateFile.preferences, { follow: false, scene: 'clear', showTree: false })
+  assert.deepEqual(stateFile.preferences, { follow: false, scene: 'clear', showTree: false, tree: 'maple' })
   // Manual scene changes apply immediately when follow is off, still without any network.
   const manualScene = await h.service.updatePreferences({ scene: 'dusk' })
   assert.equal(manualScene.resolvedScene, 'dusk')
-  assert.deepEqual(manualScene.preferences, { follow: false, scene: 'dusk', showTree: false })
+  assert.deepEqual(manualScene.preferences, { follow: false, scene: 'dusk', showTree: false, tree: 'maple' })
   // Switch follow back on with no location: resolution falls back to the host local clock.
   const followed = await h.service.updatePreferences({ follow: true })
   assert.equal(followed.resolvedScene, resolveScene({ preferences: followed.preferences, weather: null, sun: null, now: followed.now, timezone: null }))
@@ -826,7 +829,7 @@ test('useAutoLocation drops the manual choice, clears IP cache, re-detects IP, r
   assert.equal(auto.nextRefreshAt, now + WEATHER_REFRESH_MS)
   assert.equal(auto.resolvedScene, 'clear')
   assert.equal('notice' in auto, false)
-  assert.deepEqual(auto.preferences, { follow: true, scene: 'clear', showTree: true })
+  assert.deepEqual(auto.preferences, { follow: true, scene: 'clear', showTree: true, tree: 'maple' })
 
   assert.equal(h.upstream.countHost('ipwho.is'), 2, 'useAutoLocation performs a fresh IP lookup even though auto had succeeded before')
   assert.equal(h.upstream.countHost('api.open-meteo.com'), 3)
@@ -961,7 +964,7 @@ test('when every IP provider fails, getState returns an offline state and retrie
   assert.equal(first.notice, '自动定位失败，稍后会自动重试')
   assert.equal(first.nextRefreshAt, NOW0 + 1 * MINUTE)
   assert.equal(first.resolvedScene, resolveScene({ preferences: first.preferences, weather: null, sun: null, now: NOW0, timezone: null }))
-  assert.deepEqual(first.preferences, { follow: true, scene: 'clear', showTree: true })
+  assert.deepEqual(first.preferences, { follow: true, scene: 'clear', showTree: true, tree: 'maple' })
   assert.deepEqual(h.upstream.calls.map((c) => c.host), ['ipwho.is', 'api.ip.sb', 'ipinfo.io'])
   assert.equal(h.upstream.countHost('api.open-meteo.com'), 0)
   assert.match(h.logs.join('\n'), /automatic IP location failed/)
@@ -1547,7 +1550,7 @@ test('corrupt JSON files are tolerated, logged, and rewritten with fresh live da
 
   const state = await h.service.getState()
   assert.equal(state.dataStatus, 'live')
-  assert.deepEqual(state.preferences, { follow: true, scene: 'clear', showTree: true })
+  assert.deepEqual(state.preferences, { follow: true, scene: 'clear', showTree: true, tree: 'maple' })
   assert.deepEqual(state.location, HK_LOCATION)
   assert.equal(state.weather.fetchedAt, NOW0)
   assert.equal(state.weather.stale, false)
@@ -1622,7 +1625,7 @@ test('unknown persisted schema versions are discarded in favour of safe defaults
   )
   const h = await boot({}, { homeDir: home })
   const state = await h.service.getState()
-  assert.deepEqual(state.preferences, { follow: true, scene: 'clear', showTree: true })
+  assert.deepEqual(state.preferences, { follow: true, scene: 'clear', showTree: true, tree: 'maple' })
   assert.deepEqual(state.location, HK_LOCATION)
   assert.equal(state.weather.kind, 'clear')
   assert.equal(state.weather.label, '晴')
@@ -1679,7 +1682,7 @@ test('partially invalid persisted fields are normalized field-by-field and a bro
   )
   const h = await boot({}, { homeDir: home })
   const state = await h.service.getState()
-  assert.deepEqual(state.preferences, { follow: false, scene: 'clear', showTree: true })
+  assert.deepEqual(state.preferences, { follow: false, scene: 'clear', showTree: true, tree: 'maple' })
   assert.equal(state.resolvedScene, 'clear')
   assert.deepEqual(state.location, HK_LOCATION)
   assert.equal(state.weather.fetchedAt, NOW0)
@@ -1745,7 +1748,7 @@ test('a hand-written valid manual location + weather cache is restored without n
   const h = await boot({}, { homeDir: home, start: NOW0 })
   const restored = await h.service.getState()
   assert.equal(h.upstream.calls.length, 0, 'fresh cache and persisted location mean zero upstream requests')
-  assert.deepEqual(restored.preferences, { follow: false, scene: 'night', showTree: false })
+  assert.deepEqual(restored.preferences, { follow: false, scene: 'night', showTree: false, tree: 'maple' })
   assert.deepEqual(restored.location, {
     source: 'manual',
     name: '上海',

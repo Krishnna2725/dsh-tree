@@ -68,6 +68,9 @@ window.__ModuleLoader__.load({
         'scene.snow': '下雪',
         'scene.dusk': '晚霞',
         'scene.night': '月夜',
+        'tree': '树种',
+        'tree.maple': '秋枫',
+        'tree.bamboo': '青竹',
         'follow': '跟随实况',
         'followNote': '按实况天气和当地昼夜自动切景；关闭后可手动选景。',
         'showTree': '显示一棵树',
@@ -114,6 +117,9 @@ window.__ModuleLoader__.load({
         'scene.snow': 'Snow',
         'scene.dusk': 'Dusk',
         'scene.night': 'Moonlit night',
+        'tree': 'Tree',
+        'tree.maple': 'Maple',
+        'tree.bamboo': 'Bamboo',
         'follow': 'Follow live weather',
         'followNote': 'Switch scenes automatically from live weather and local daylight. Turn it off to choose a scene yourself.',
         'showTree': 'Show tree',
@@ -367,8 +373,14 @@ window.__ModuleLoader__.load({
       return ''
     }
 
+    const TREES = ['maple', 'bamboo']
+
     function sceneName(scene, t) {
       return t('scene.' + (SCENES.includes(scene) ? scene : 'clear'))
+    }
+
+    function treeName(tree, t) {
+      return t('tree.' + (TREES.includes(tree) ? tree : 'maple'))
     }
 
     function storeSignature(city, index) {
@@ -401,6 +413,18 @@ window.__ModuleLoader__.load({
       }, h('span', { className: 'wc-toggle-thumb' }))
     }
 
+    function TreeButtons({ t, value, disabled, onChange }) {
+      return h('div', { className: 'wc-scenes', role: 'group', 'aria-label': t('tree') },
+        TREES.map((tree) => h('button', {
+          key: tree,
+          type: 'button',
+          className: 'wc-scene' + (value === tree ? ' is-active' : ''),
+          'aria-pressed': value === tree,
+          disabled: Boolean(disabled),
+          onClick: () => { if (!disabled) onChange(tree) },
+        }, treeName(tree, t))))
+    }
+
     function SceneButtons({ t, value, disabled, onChange }) {
       return h('div', { className: 'wc-scenes', role: 'group', 'aria-label': t('scene') },
         SCENES.map((scene) => h('button', {
@@ -419,7 +443,8 @@ window.__ModuleLoader__.load({
       const state = snapshot.state
       const busy = Boolean(snapshot.busy)
       const controlsDisabled = !state || busy
-      const preferences = state ? state.preferences : { follow: true, scene: 'clear', showTree: true }
+      const preferences = state ? state.preferences : { follow: true, scene: 'clear', showTree: true, tree: 'maple' }
+      const selectedTree = TREES.includes(preferences.tree) ? preferences.tree : 'maple'
       const selectedScene = state ? (preferences.follow ? state.resolvedScene : preferences.scene) : 'clear'
       const [query, setQuery] = useState('')
       const [results, setResults] = useState(null)
@@ -523,6 +548,14 @@ window.__ModuleLoader__.load({
           }, snapshot.busy === 'refresh' ? t('refreshing') : t('refresh')),
         ]),
         h('div', { className: 'wc-card' }, [
+          h('span', { className: 'wc-label' }, t('tree')),
+          h(TreeButtons, {
+            t,
+            value: selectedTree,
+            disabled: controlsDisabled,
+            onChange: (tree) => { void rt.store.setPreferences({ tree }) },
+          }),
+          h('div', { className: 'wc-divider' }),
           h('div', { className: 'wc-row' }, [
             h('div', { className: 'wc-row-text' }, [
               h('span', { id: 'wc-follow-label', className: 'wc-label' }, t('follow')),
@@ -548,6 +581,14 @@ window.__ModuleLoader__.load({
           }),
         ]),
         h('div', { className: 'wc-card' }, [
+          h('span', { className: 'wc-label' }, t('tree')),
+          h(TreeButtons, {
+            t,
+            value: selectedTree,
+            disabled: controlsDisabled,
+            onChange: (tree) => { void rt.store.setPreferences({ tree }) },
+          }),
+          h('div', { className: 'wc-divider' }),
           h('div', { className: 'wc-row' }, [
             h('div', { className: 'wc-row-text' }, [
               h('span', { id: 'wc-show-tree-label', className: 'wc-label' }, t('showTree')),
@@ -697,7 +738,8 @@ window.__ModuleLoader__.load({
       const state = snapshot.state
       const busy = Boolean(snapshot.busy)
       const controlsDisabled = !state || busy
-      const preferences = state ? state.preferences : { follow: true, scene: 'clear', showTree: true }
+      const preferences = state ? state.preferences : { follow: true, scene: 'clear', showTree: true, tree: 'maple' }
+      const selectedTree = TREES.includes(preferences.tree) ? preferences.tree : 'maple'
       const selectedScene = state ? (preferences.follow ? state.resolvedScene : preferences.scene) : 'clear'
 
       useLayoutEffect(() => {
@@ -755,6 +797,14 @@ window.__ModuleLoader__.load({
           h('span', { className: 'wc-menu-title' }, t('nav')),
           h('button', { type: 'button', className: 'wc-menu-x', 'aria-label': t('close'), onClick: close }, '×'),
         ]),
+        h('span', { className: 'wc-label' }, t('tree')),
+        h(TreeButtons, {
+          t,
+          value: selectedTree,
+          disabled: controlsDisabled,
+          onChange: (tree) => { void rt.store.setPreferences({ tree }).then((next) => { if (next) close() }) },
+        }),
+        h('div', { className: 'wc-divider' }),
         h('div', { className: 'wc-menu-row' }, [
           h('div', { className: 'wc-row-text' }, [
             h('span', { id: 'wc-menu-follow-label', className: 'wc-label' }, t('follow')),
@@ -777,6 +827,14 @@ window.__ModuleLoader__.load({
           value: selectedScene,
           disabled: controlsDisabled || preferences.follow,
           onChange: changeScene,
+        }),
+        h('div', { className: 'wc-divider' }),
+        h('span', { className: 'wc-label' }, t('tree')),
+        h(TreeButtons, {
+          t,
+          value: selectedTree,
+          disabled: controlsDisabled,
+          onChange: (tree) => { void rt.store.setPreferences({ tree }).then((next) => { if (next) close() }) },
         }),
         h('div', { className: 'wc-divider' }),
         h('div', { className: 'wc-menu-row' }, [
@@ -968,11 +1026,17 @@ window.__ModuleLoader__.load({
         rt.visible = true
         rt.scheduleRefresh()
         const env = createEnvironment(host)
+        const snapNow = rt.store.getSnapshot()
+        const initialTree = snapNow.state && snapNow.state.preferences && TREES.includes(snapNow.state.preferences.tree)
+          ? snapNow.state.preferences.tree
+          : 'maple'
+        env.initialTree = initialTree
         const engine = createCanopyEngine(env)
         let cancelled = false
         rt.engine = engine
         rt.ready = false
         rt.scene = null
+        rt.tree = initialTree
 
         let observer = null
         let observedColumn = null
@@ -992,6 +1056,7 @@ window.__ModuleLoader__.load({
           if (cancelled) return
           syncTreeAnchor()
           rt.ready = true
+          rt.tree = initialTree
           const savedLayout = readTreeLayout()
           if (savedLayout && engine.setTreeLayout) engine.setTreeLayout(savedLayout)
           rt.refreshTheme()
@@ -1058,6 +1123,7 @@ window.__ModuleLoader__.load({
             rt.engine = null
             rt.ready = false
             rt.scene = null
+            rt.tree = null
           }
           engine.destroy()
           rt.visible = false
@@ -1155,6 +1221,7 @@ window.__ModuleLoader__.load({
         ready: false,
         visible: false,
         scene: null,
+        tree: null,
         appliedScene: null,
         themeDisposer: null,
         scheduleRefresh() {},
@@ -1206,6 +1273,17 @@ window.__ModuleLoader__.load({
         if (!snap.state && snap.loading) return
         if (!rt.engine || !rt.ready) return
         const scene = snap.state && SCENES.includes(snap.state.resolvedScene) ? snap.state.resolvedScene : 'clear'
+        const tree = snap.state && snap.state.preferences && TREES.includes(snap.state.preferences.tree)
+          ? snap.state.preferences.tree
+          : 'maple'
+        if (rt.tree !== tree && rt.engine.setTree) {
+          rt.tree = tree
+          rt.scene = scene
+          rt.engine.setTree(tree, scene).catch((error) => {
+            console.error('[dsh-tree] tree change failed', error)
+          })
+          return
+        }
         if (rt.scene === scene) return
         rt.scene = scene
         rt.engine.start(scene).catch((error) => {

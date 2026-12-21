@@ -43,7 +43,7 @@ import {
   toFiniteNumber,
   validCoordinates,
 } from './providers.js'
-import { DEFAULT_PREFERENCES, SCENES, resolveScene } from './scene.js'
+import { DEFAULT_PREFERENCES, SCENES, TREES, resolveScene } from './scene.js'
 import { createStore } from './store.js'
 import { computeSunTimes } from './sun.js'
 import { isValidTimeZone } from './time.js'
@@ -79,10 +79,11 @@ export function normalizePreferences(raw) {
   if (typeof raw.follow === 'boolean') preferences.follow = raw.follow
   if (typeof raw.showTree === 'boolean') preferences.showTree = raw.showTree
   if (SCENES.includes(raw.scene)) preferences.scene = raw.scene
+  if (TREES.includes(raw.tree)) preferences.tree = raw.tree
   return preferences
 }
 
-const PREFERENCE_KEYS = new Set(['follow', 'scene', 'showTree'])
+const PREFERENCE_KEYS = new Set(['follow', 'scene', 'showTree', 'tree'])
 
 /** Strict preferences patch validation for updatePreferences(). */
 export function validatePreferencesPatch(patch) {
@@ -100,6 +101,11 @@ export function validatePreferencesPatch(patch) {
         throw new WeatherServiceError(`无效的场景：${String(value)}`, { status: 400, code: 'invalid_preferences' })
       }
       clean.scene = value
+    } else if (key === 'tree') {
+      if (!TREES.includes(value)) {
+        throw new WeatherServiceError(`无效的树种：${String(value)}`, { status: 400, code: 'invalid_preferences' })
+      }
+      clean.tree = value
     } else {
       if (typeof value !== 'boolean') {
         throw new WeatherServiceError(`${key} 必须是布尔值`, { status: 400, code: 'invalid_preferences' })

@@ -6,7 +6,7 @@
 
 ## 功能
 
-- **跟随实况**：提供晴朗、下雨、下雪、晚霞、月夜五套场景。开启「跟随实况」后，雨雪优先，其余天气按当地日出日落与时间选择晴朗、晚霞或月夜；关闭后可在菜单或设置中手动选景。
+- **树种与天气**：支持**秋枫**与**青竹**，提供晴朗、下雨、下雪、晚霞、月夜五套场景。开启「跟随实况」后，雨雪优先，其余天气按当地日出日落与时间选择晴朗、晚霞或月夜；关闭后可在菜单或设置中手动选景。
 - **界面配色**：随场景调整 DSH 的语义配色。月夜使用深色界面，退出后恢复 DSH 原有的主题设置。
 - **位置与大小**：默认贴齐主会话区右上角，左右侧栏展开或收起时自动适应。右键选择「调整位置和大小」后，拖动框内移动、拖四角等比缩放；按 Esc、「完成调整」或点击框外结束。也可「恢复默认位置和大小」。
 - **风与落叶**：鼠标划过树会带动枝叶回弹，快速来回滑动会掀起阵风，风越强，落叶越多、飘得越远。雨天叶片湿重更早脱落，雪天叶片覆雪后下落更迟缓。
@@ -31,7 +31,7 @@ node scripts/build-plugin.mjs
 
 ## 开发
 
-- `src/wind-preview.js`：树的渲染、风场、雨雪与落叶动画；`src/canopy-brush.js`、`src/canopy-weather.js`、`src/canopy-light.js` 提供枝叶受力、天气与光照逻辑。
+- `src/wind-preview.js`：树的渲染、风场、雨雪与落叶动画；`src/canopy-brush.js`、`src/canopy-bamboo.js`、`src/canopy-weather.js`、`src/canopy-light.js` 提供枝叶受力、青竹模块化渲染、天气与光照逻辑。
 - `src/plugin/client.js`、`src/plugin/client.css`、`src/plugin/theme.js`：浮层、设置、右键菜单、位置与大小调整及界面配色。
 - `src/plugin/host/`：Node.js 天气服务、场景解析、数据存储与 HTTP 路由，细节见 [Host 说明](src/plugin/host/README.md)。
 - `scripts/build-plugin.mjs`：构建可安装的插件 bundle。

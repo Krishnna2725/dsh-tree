@@ -7,6 +7,7 @@ import {
   SCENES,
   SUNRISE_WINDOW,
   SUNSET_WINDOW,
+  TREES,
   resolveScene,
 } from '../../src/plugin/host/scene.js'
 
@@ -19,8 +20,9 @@ const evalAt = (now, extra = {}) =>
   resolveScene({ preferences: { follow: true, scene: 'clear' }, weather: null, sun: SUN, now, timezone: 'Asia/Shanghai', ...extra })
 
 test('default preferences and scene vocabulary are what the state contract promises', () => {
-  assert.deepEqual({ ...DEFAULT_PREFERENCES }, { follow: true, scene: 'clear', showTree: true })
+  assert.deepEqual({ ...DEFAULT_PREFERENCES }, { follow: true, scene: 'clear', showTree: true, tree: 'maple' })
   assert.deepEqual([...SCENES], ['clear', 'rain', 'snow', 'dusk', 'night'])
+  assert.deepEqual([...TREES], ['maple', 'bamboo'])
 })
 
 test('follow=false returns exactly preferences.scene regardless of weather, sun or time', () => {
@@ -150,15 +152,17 @@ test('without a valid timezone the clock fallback still returns a scene (host lo
   assert.ok(SCENES.includes(result))
 })
 
-test('showTree has no influence on scene resolution', () => {
+test('showTree and tree have no influence on scene resolution', () => {
   for (const showTree of [true, false]) {
-    assert.equal(
-      evalAt(SUNSET, { preferences: { follow: true, scene: 'night', showTree }, weather: { kind: 'clear' } }),
-      'dusk',
-    )
-    assert.equal(
-      evalAt(SUNRISE + 2 * 60 * MIN, { preferences: { follow: true, scene: 'night', showTree }, weather: { kind: 'rain' } }),
-      'rain',
-    )
+    for (const tree of TREES) {
+      assert.equal(
+        evalAt(SUNSET, { preferences: { follow: true, scene: 'night', showTree, tree }, weather: { kind: 'clear' } }),
+        'dusk',
+      )
+      assert.equal(
+        evalAt(SUNRISE + 2 * 60 * MIN, { preferences: { follow: true, scene: 'night', showTree, tree }, weather: { kind: 'rain' } }),
+        'rain',
+      )
+    }
   }
 })

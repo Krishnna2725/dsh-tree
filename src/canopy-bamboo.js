@@ -858,8 +858,8 @@ function createBambooRig(gl) {
   // Raindrop impact micro-taps: light organic tapping scaled by rainfall intensity & density.
   function stepRainImpacts(dt, rainFlow, densityVal) {
     if (dt <= 0 || rainFlow <= 0.05 || densityVal <= 0.02) return;
-    // Roughly 1.5–5.5 delicate leaf taps/sec across the whole bamboo canopy
-    const rate = (1.2 + 4.4 * rainFlow) * (0.35 + 0.65 * densityVal);
+    // Calm, natural cadence (~0.4–1.0 gentle leaf taps/sec across the whole bamboo canopy)
+    const rate = (0.30 + 1.10 * rainFlow) * (0.35 + 0.65 * densityVal);
     rainTapDebt += rate * dt;
     let guard = 0;
     while (rainTapDebt >= 1 && guard++ < 4) {
@@ -876,12 +876,12 @@ function createBambooRig(gl) {
         if (pool.length) {
           const hl = pool[Math.floor(Math.random() * pool.length)];
           const hSign = Math.cos(hl.worldAngle) >= 0 ? 1 : -1;
-          hl.vel = clamp(hl.vel + hSign * power * 1.45, -4.5, 4.5);
+          hl.vel = clamp(hl.vel + hSign * power * 0.80, -4.5, 4.5);
         }
       }
       // Gentle crisp twig tap + slight 2nd-mode tip quiver
-      tw.vel = clamp(tw.vel + downSign * power * 0.28, -2.6, 2.6);
-      tw.vel2 = clamp(tw.vel2 - downSign * power * 0.24, -1.45, 1.45);
+      tw.vel = clamp(tw.vel + downSign * power * 0.15, -2.6, 2.6);
+      tw.vel2 = clamp(tw.vel2 - downSign * power * 0.13, -1.45, 1.45);
       active = true;
     }
   }
@@ -894,12 +894,12 @@ function createBambooRig(gl) {
       const hl = heroLeaves[site.idx];
       const downSign = Math.cos(hl.worldAngle) >= 0 ? 1 : -1;
       hl.rainLoad = 0;
-      hl.vel = clamp(hl.vel - downSign * 2.15 * p, -4.5, 4.5);
+      hl.vel = clamp(hl.vel - downSign * 1.35 * p, -4.5, 4.5);
       const tw = twigs[hl.twig];
       if (tw) {
         const tSign = tw.Ny >= 0 ? 1 : -1;
-        tw.vel = clamp(tw.vel - tSign * 0.52 * p, -2.6, 2.6);
-        tw.vel2 = clamp(tw.vel2 + tSign * 0.36 * p, -1.45, 1.45);
+        tw.vel = clamp(tw.vel - tSign * 0.36 * p, -2.6, 2.6);
+        tw.vel2 = clamp(tw.vel2 + tSign * 0.24 * p, -1.45, 1.45);
       }
       active = true;
     } else if (site.kind === 'twig' && twigs[site.idx]) {
@@ -907,8 +907,8 @@ function createBambooRig(gl) {
       const tSign = tw.Ny >= 0 ? 1 : -1;
       tw.rainLoad = 0;
       // Crisp elastic snap upward when water drop lets go!
-      tw.vel = clamp(tw.vel - tSign * 0.72 * p, -2.6, 2.6);
-      tw.vel2 = clamp(tw.vel2 + tSign * 0.44 * p, -1.45, 1.45);
+      tw.vel = clamp(tw.vel - tSign * 0.48 * p, -2.6, 2.6);
+      tw.vel2 = clamp(tw.vel2 + tSign * 0.28 * p, -1.45, 1.45);
       active = true;
     }
   }
@@ -957,12 +957,12 @@ function createBambooRig(gl) {
       for (const tw of twigs) {
         const downSign = tw.Ny >= 0 ? 1 : -1;
         // Tiny delicate downward sag as a heavy water drop forms on the leaf tip
-        tw.snowLoadEq = downSign * tw.rainLoad * 0.032;
+        tw.snowLoadEq = downSign * tw.rainLoad * 0.024;
       }
       for (const sb of subs) sb.snowLoadEq = 0;
       for (const hl of heroLeaves) {
         const downSign = Math.cos(hl.parentAngle) >= 0 ? 1 : -1;
-        hl.snowLoadEq = downSign * hl.rainLoad * 0.068;
+        hl.snowLoadEq = downSign * hl.rainLoad * 0.052;
       }
       snowArchEq = 0;
       snowLowEq = 0;
@@ -1054,11 +1054,14 @@ function createBambooRig(gl) {
 
   // Physically detach an attached Hero Single Lance Leaf at t=0 (hides it on #tree immediately
   // and returns its exact live world pose so #foreground-layer continues seamlessly!).
-  function detachHeroLeaf(nowMs, preferTwigIdx = -1) {
+  function detachHeroLeaf(nowMs, preferTwigIdx = -1, preferHeroIdx = -1) {
     let pool = heroLeaves.filter((hl) => isLeafAttached(hl, nowMs));
     if (!pool.length) return null;
     let chosen = null;
-    if (preferTwigIdx >= 0) {
+    if (preferHeroIdx >= 0) {
+      chosen = pool.find((hl) => hl.index === preferHeroIdx) || null;
+    }
+    if (!chosen && preferTwigIdx >= 0) {
       chosen = pool.find((hl) => hl.twig === preferTwigIdx) || null;
     }
     if (!chosen) {
@@ -1460,20 +1463,24 @@ function createBambooRig(gl) {
     }
   }
 
-  // Real live drip sites bound directly to lowest-hanging foreground twigs & hero tips!
+  // Real live drip sites bound directly to 6 well-spaced lowest-hanging foreground twigs & hero tips!
   function getDripSites() {
-    const dripTwigs = [7, 9, 10, 12, 13, 15, 16, 19, 20, 21];
+    const dripTwigs = [7, 12, 16, 21];
     const tips = dripTwigs.map((idx, i) => {
       const tw = twigs[idx];
       return { px: tw.tipX, py: tw.tipY, layer: 2, score: 1.5 - i * 0.05, kind: 'twig', idx };
     });
-    [0, 3, 7, 16].forEach((hi, i) => {
+    [3, 16].forEach((hi, i) => {
       const hl = heroLeaves[hi];
       if (!hl) return;
       tips.push({ px: hl.tipX, py: hl.tipY, layer: 2, score: 1.1 - i * 0.05, kind: 'hero', idx: hi });
     });
     const hit = (u, v) => {
       const x = u * bambooSourceW, y = v * bambooSourceH;
+      const [dCulm] = distToSegment(x, y, 1560, 0, 1500, 920);
+      if (dCulm < 70) return true;
+      const [dArch] = distToSegment(x, y, 1380, 170, 320, 355);
+      if (dArch < 70) return true;
       for (const tw of twigs) {
         if (tw.behind) continue;
         const [d] = distToSegment(x, y, tw.liveX, tw.liveY, tw.tipX, tw.tipY);

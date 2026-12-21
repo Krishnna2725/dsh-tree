@@ -31,5 +31,21 @@
       "front": "weather/night/front.webp",
       "atlas": "weather/night/atlas.webp"
     }
+  },
+  "bamboo": {
+    "modular": true,
+    "mist": "bamboo/mist.webp",
+    "culms": "bamboo/culms.webp",
+    "sprigs": "bamboo/sprigs.webp",
+    "leaves": "bamboo/leaves.webp",
+    "atlas": "bamboo/leaves.webp",
+    "weather": {
+      "rain": { "shaderOnly": true },
+      "snow": {
+        "culms": "bamboo/weather/snow/culms.webp",
+        "sprigs": "bamboo/weather/snow/sprigs.webp",
+        "leaves": "bamboo/weather/snow/leaves.webp"
+      }
+    }
   }
 }
