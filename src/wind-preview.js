@@ -921,12 +921,16 @@ function loadBaseArtwork(treeId){
   if(baseCache.has(treeId))return baseCache.get(treeId);
   const cfg=trees[treeId];
   if(cfg.canopy){
-    const promise=loadImageAsset(cfg.canopy).then(img=>{
+    const promise=Promise.all([
+      loadImageAsset(cfg.canopy),
+      cfg.twigMasks?loadImageAsset(cfg.twigMasks):Promise.resolve(null),
+    ]).then(([img,maskImg])=>{
       if(img.naturalWidth!==sourceW||img.naturalHeight!==sourceH)throw new Error('树冠底图尺寸不一致');
       const sites=scanCanopyWeather([img],sourceW,sourceH,915,()=>1,false,10);
       const [canopyTex]=uploadCanopyTextures([img]);
       return {
         images:[img],textures:[canopyTex],canopyTex,
+        twigMaskTex:maskImg?uploadNearestTexture(maskImg):null,
         hit:sites.hit,snowSites:sites,
       };
     });
@@ -1001,11 +1005,11 @@ function loadWeatherArtwork(treeId,kind){
 }
 
 function drawCanopyGL(bends,press){
-  if(currentTree==='bamboo'&&bambooRig&&defaultArtwork?.canopyTex){
+  if(currentTree==='bamboo'&&bambooRig&&defaultArtwork?.canopyTex&&defaultArtwork?.twigMaskTex){
     const rainFlow=mode==='rain'?continuousRainfallAt(elapsed,plan?.seed||0):0;
     const rainWet=mode==='rain'?((playing||paused)?(.26+.74*rainFlow):.28):0;
     const snowCover=mode==='snow'?snowCoverAt(elapsed,plan?.seed||0):0;
-    bambooRig.renderGL(scene,activeArtwork,defaultArtwork,{
+    bambooRig.renderGL(scene,activeArtwork,defaultArtwork,defaultArtwork.twigMaskTex,{
       bends,press,elapsed,mode,snowCover,rainWet,
       lightOn:$('light').checked,
       windFn:plan?.wind?windResponse:null,

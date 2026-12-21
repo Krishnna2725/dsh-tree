@@ -1,9 +1,9 @@
-// Continuous Euler-Bernoulli elastic beam engine for Qingzhu (bamboo).
-// Drives the unified master watercolor painting (assets/bamboo/canopy.png plus
-// pixel-aligned rain/snow variants) on a 64x40 WebGL mesh — zero duplicate leaves,
-// zero afterimage ghosting, zero mechanical hinge pivots.
-// Clamped at the upright right bamboo stalk with 2-mode cantilever inertia,
-// traveling tip-whip wave, inextensible arc-length pull-in, and air damping.
+// Per-twig clamped Euler-Bernoulli articulated engine for Qingzhu (bamboo).
+// Partitions the single non-duplicated master painting (assets/bamboo/canopy.png
+// plus aligned rain/snow variants) via assets/bamboo/twig-masks.png into:
+//   ID 0    = rock-steady backbone (right stalk, main arch cane, lower stem, dense grove)
+//   ID 1..11 = 11 individual bamboo twigs bending with exact clamped cantilever kinematics
+// Zero duplicate leaves, zero ghosting, zero whole-tree Play-Doh jelly, zero hinge rattle.
 const bambooSourceW = 1618, bambooSourceH = 972;
 
 // Exact measured leaf rects [sx, sy, w, h, px, py] from assets/bamboo/atlas.png row 2.
@@ -13,163 +13,75 @@ const bambooAtlasLeaves = {
   leafAmber: [911, 909, 274, 293, 1184, 915],
 };
 
-// Beam centerlines traced directly from user_bamboo_master_check.png (1618x972).
-const bambooBeamArch = [
-  [1475, 405], [1345, 295], [1165, 222], [935, 185],
-  [700, 185], [470, 240], [260, 360], [95, 520],
-];
-const bambooBeamLower = [
-  [1455, 435], [1310, 420], [1165, 475], [1055, 625], [965, 860],
-];
-
-// Real hanging tip coordinates in the new painting (for raindrops, snow, rare falling leaves).
-const bambooRawTips = [
-  { px: 98,  py: 530, beam: 'arch',  s: 1.00 },
-  { px: 195, py: 615, beam: 'arch',  s: 0.90 },
-  { px: 385, py: 535, beam: 'arch',  s: 0.72 },
-  { px: 580, py: 505, beam: 'arch',  s: 0.56 },
-  { px: 775, py: 445, beam: 'arch',  s: 0.42 },
-  { px: 965, py: 855, beam: 'lower', s: 1.00 },
-  { px: 915, py: 700, beam: 'lower', s: 0.78 },
-  { px: 1090, py: 660, beam: 'lower', s: 0.62 },
-  { px: 1180, py: 590, beam: 'lower', s: 0.48 },
+// 11 individual bamboo twigs traced directly from canopy_twig_map.png / twig_segments_check.png.
+const bambooTwigDefs = [
+  { id: 1,  name: 'T_far_left_tip',      parent: 'arch',  bbox: [44, 351, 256, 346],   pivot: [345, 315],  tip: [95, 580] },
+  { id: 2,  name: 'T_far_left_upper',    parent: 'arch',  bbox: [115, 183, 369, 219],  pivot: [425, 280],  tip: [185, 255] },
+  { id: 3,  name: 'T_far_left_drop',     parent: 'arch',  bbox: [206, 259, 270, 412],  pivot: [395, 305],  tip: [320, 560] },
+  { id: 4,  name: 'T_upper_left_crown',  parent: 'arch',  bbox: [252, 30, 358, 265],   pivot: [570, 215],  tip: [335, 130] },
+  { id: 5,  name: 'T_left_center_hang',  parent: 'arch',  bbox: [401, 181, 346, 460],  pivot: [655, 200],  tip: [555, 540] },
+  { id: 6,  name: 'T_top_center_fan',    parent: 'arch',  bbox: [567, 0, 505, 242],    pivot: [850, 180],  tip: [715, 75] },
+  { id: 7,  name: 'T_center_arch_hang',  parent: 'arch',  bbox: [672, 0, 423, 543],    pivot: [895, 195],  tip: [815, 450] },
+  { id: 8,  name: 'T_lower_left_upper',  parent: 'lower', bbox: [944, 223, 341, 286],  pivot: [1160, 415], tip: [970, 395] },
+  { id: 9,  name: 'T_lower_mid_fan',     parent: 'lower', bbox: [820, 438, 299, 264],  pivot: [1085, 500], tip: [880, 625] },
+  { id: 10, name: 'T_lower_right_drop',  parent: 'lower', bbox: [1016, 339, 417, 415], pivot: [1185, 435], tip: [1215, 690] },
+  { id: 11, name: 'T_lower_bottom_tip',  parent: 'lower', bbox: [852, 590, 323, 340],  pivot: [1020, 650], tip: [965, 905] },
 ];
 
-function buildPolylineMetrics(pts) {
-  const segs = [];
-  let total = 0;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const [ax, ay] = pts[i], [bx, by] = pts[i + 1];
-    const len = Math.hypot(bx - ax, by - ay);
-    segs.push({ ax, ay, bx, by, dx: bx - ax, dy: by - ay, len, s0: total, tx: (bx - ax) / len, ty: (by - ay) / len });
-    total += len;
-  }
-  return { segs, total };
+// Gentle backbone-only cantilever displacement (stays rock-steady during brushing,
+// bows gracefully during wind gusts).
+function evalBackboneDisp(x, y, archBend, lowBend, trunkLean) {
+  const freeArch = clamp((1460 - x) / 1140, 0, 1);
+  const wLower = smooth((y - 315) / 150) * smooth((1430 - x) / 260);
+  const archY = archBend * Math.pow(freeArch, 1.55);
+  const archX = -0.00055 * archBend * archBend * Math.pow(freeArch, 1.4);
+  const freeLow = clamp((y - 380) / 480, 0, 1);
+  const lowX = -lowBend * 0.35 * Math.pow(freeLow, 1.55);
+  const lowY = lowBend * 0.55 * Math.pow(freeLow, 1.5);
+  const sTrunk = clamp((860 - y) / 860, 0, 1);
+  return [
+    mix(archX, lowX, wLower) + trunkLean * sTrunk * sTrunk,
+    mix(archY, lowY, wLower) + Math.abs(trunkLean) * 0.06 * sTrunk * sTrunk,
+  ];
 }
 
-function projectOntoPolyline(px, py, poly) {
-  let bestD = Infinity, bestS = 0, bestTx = -1, bestTy = 0;
-  for (const seg of poly.segs) {
-    const t = clamp(((px - seg.ax) * seg.dx + (py - seg.ay) * seg.dy) / (seg.len * seg.len), 0, 1);
-    const cx = seg.ax + t * seg.dx, cy = seg.ay + t * seg.dy;
-    const d = Math.hypot(px - cx, py - cy);
-    if (d < bestD) {
-      bestD = d;
-      bestS = (seg.s0 + t * seg.len) / poly.total;
-      bestTx = seg.tx;
-      bestTy = seg.ty;
-    }
-  }
-  // Normal pointing roughly downward/outward perpendicular to left-going tangent.
-  const nx = -bestTy, ny = bestTx;
-  // Flip normal so +normal points generally downward (+y) for intuitive gravity/droop.
-  const sign = ny >= 0 ? 1 : -1;
-  return { dist: bestD, s: bestS, tx: bestTx, ty: bestTy, nx: nx * sign, ny: ny * sign };
-}
-
-// Clamped Euler-Bernoulli cantilever mode shapes (zero displacement & zero slope at s=0).
-const phi1 = (s) => s * s * (1.35 - 0.35 * s);
-const phi2 = (s) => s * s * (s - 0.58) * 2.38;
-const localEnv = (s, c) => {
-  if (c <= 0.01) return 0;
-  const d = (s - c) / 0.24;
-  return Math.exp(-d * d) * Math.min(1, s * 2.4);
-};
-
-const BAMBOO_BEAM_VS = `
-attribute vec2 a_uv;       // [0..1] across 1618x972
-attribute vec2 a_beamS;    // x = s_arch, y = s_lower in [0..1]
-attribute vec2 a_beamW;    // x = w_arch, y = w_lower (smooth partition, sum=1)
-attribute vec4 a_archDir;  // xy = tangent, zw = normal (downward)
-attribute vec4 a_lowDir;   // xy = tangent, zw = normal (downward)
-attribute float a_trunkS;  // upright right stalk height factor [0..1]
-
-uniform vec4 u_rect;       // x, y, w, h in canvas px
-uniform vec2 u_size;       // canvas width, height
-uniform vec2 u_srcSize;    // 1618, 972
-
-// State per beam: (q1, q2, qx, windBend)
-uniform vec4 u_archState;
-uniform vec4 u_lowState;
-uniform vec2 u_trunkState; // (leanX, leanY)
-// Two localized soft traveling brush dents: (sCenter, amp, weightArch, weightLow)
-uniform vec4 u_dent0;
-uniform vec4 u_dent1;
-uniform float u_time;
-uniform float u_rustle;
-
-varying vec2 v_uv;
-
-float phi1f(float s){ return s * s * (1.35 - 0.35 * s); }
-float phi2f(float s){ return s * s * (s - 0.58) * 2.38; }
-float dentShape(float s, float c){
-  float d = (s - c) / 0.24;
-  return exp(-d * d) * clamp(s * 2.4, 0.0, 1.0);
-}
-
-void main(){
-  v_uv = a_uv;
-  float sa = a_beamS.x;
-  float sl = a_beamS.y;
-
-  // Fundamental bow + 2nd-mode traveling whip + inextensible arc-length pull-in
-  float dArchN = u_archState.x * phi1f(sa) + u_archState.y * phi2f(sa) + u_archState.w * phi1f(sa)
-               + u_dent0.y * dentShape(sa, u_dent0.x) * u_dent0.z
-               + u_dent1.y * dentShape(sa, u_dent1.x) * u_dent1.z;
-  float aTot = u_archState.x + u_archState.w;
-  float dArchT = u_archState.z * sa * sa - (0.00055 * aTot * aTot + 0.00018 * u_archState.y * u_archState.y) * pow(sa, 1.4);
-
-  float dLowN  = u_lowState.x * phi1f(sl) + u_lowState.y * phi2f(sl) + u_lowState.w * phi1f(sl)
-               + u_dent0.y * dentShape(sl, u_dent0.x) * u_dent0.w
-               + u_dent1.y * dentShape(sl, u_dent1.x) * u_dent1.w;
-  float lTot = u_lowState.x + u_lowState.w;
-  float dLowT  = u_lowState.z * sl * sl - (0.00050 * lTot * lTot + 0.00016 * u_lowState.y * u_lowState.y) * pow(sl, 1.4);
-
-  // Subtle tip-only aerodynamic rustle (strictly zero near root & cane core)
-  float tipA = pow(sa, 2.2) * u_rustle;
-  float tipL = pow(sl, 2.2) * u_rustle;
-  dArchN += tipA * (sin(u_time * 2.1 + sa * 4.5 + a_uv.y * 5.0) * 3.8 + sin(u_time * 3.3 - sa * 6.0) * 1.4);
-  dLowN  += tipL * (sin(u_time * 2.3 + sl * 4.2 + a_uv.x * 5.0) * 3.2 + sin(u_time * 3.5 - sl * 5.5) * 1.2);
-
-  vec2 dispArch = a_archDir.zw * dArchN + a_archDir.xy * dArchT;
-  vec2 dispLow  = a_lowDir.zw  * dLowN  + a_lowDir.xy  * dLowT;
-  vec2 dispTrunk = u_trunkState * (a_trunkS * a_trunkS);
-
-  vec2 disp = dispArch * a_beamW.x + dispLow * a_beamW.y + dispTrunk;
-  vec2 srcPx = a_uv * u_srcSize + disp;
-  vec2 screen = u_rect.xy + (srcPx / u_srcSize) * u_rect.zw;
-  gl_Position = vec4(screen.x / u_size.x * 2.0 - 1.0, 1.0 - screen.y / u_size.y * 2.0, 0.0, 1.0);
-}`;
-
-const BAMBOO_BEAM_FS = `
+// Shared weather/mask fragment shader for both backbone (pieceId=0) and twigs (pieceId=1..11).
+// All uniforms shared with vertex shaders use explicit `highp` to match GLSL ES precision rules.
+const BAMBOO_TWIG_FS = `
 precision mediump float;
 varying vec2 v_uv;
 uniform sampler2D u_tex;
 uniform sampler2D u_dryTex;
+uniform sampler2D u_mask;
 uniform highp vec2 u_srcSize;
+uniform highp vec2 u_pivot;
 uniform highp float u_time;
+uniform float u_pieceId;
 uniform float u_rain;
 uniform float u_snowMode;
 uniform float u_snowCover;
-uniform vec3 u_shedInfo;   // x = u, y = v, z = local shed amount [0..1]
-uniform vec2 u_beamShed;   // x = arch shed, y = lower shed
+uniform float u_sprayShed;
 uniform float u_dusk;
 uniform float u_night;
 uniform float u_lightOn;
+uniform float u_seed;
 uniform vec2 u_texelStep;
 
 void main(){
+  float pieceId = floor(texture2D(u_mask, v_uv).r * 255.0 + 0.5);
+  bool keep = abs(pieceId - u_pieceId) < 0.5;
+  if (!keep && u_pieceId > 0.5 && pieceId < 0.5) {
+    float dNode = length(v_uv * u_srcSize - u_pivot);
+    if (dNode < 7.0) keep = true;
+  }
+  if (!keep) discard;
   vec4 col = texture2D(u_tex, v_uv);
   if (col.a < 0.004) discard;
   if (u_snowMode > 0.5) {
     vec4 dryCol = texture2D(u_dryTex, v_uv);
     vec3 coolDry = vec3(dryCol.r * 0.92, dryCol.g * 0.94, min(dryCol.a, dryCol.b * 1.08 + 0.020 * dryCol.a));
     float whiteness = clamp((min(col.r, min(col.g, col.b)) - coolDry.b) * 1.65 + clamp(col.a - dryCol.a, 0.0, 1.0) * 0.75, 0.0, 1.0);
-    float dSpot = length((v_uv - u_shedInfo.xy) * vec2(1.66, 1.0));
-    float localShed = u_shedInfo.z * (1.0 - smoothstep(0.06, 0.28, dSpot));
-    float regionShed = v_uv.y < 0.44 ? u_beamShed.x : u_beamShed.y;
-    float effShed = clamp(max(localShed, regionShed * smoothstep(0.88, 0.22, v_uv.x)), 0.0, 0.95);
-    float effCover = clamp(u_snowCover * (1.0 - effShed * 0.92), 0.0, 1.0);
+    float effCover = clamp(u_snowCover * (1.0 - u_sprayShed * 0.92), 0.0, 1.0);
     float ridge = smoothstep(0.14, 0.90, whiteness);
     float isSnow = smoothstep(0.08, 0.26, whiteness);
     float snowAmt = smoothstep(0.0, 0.96, effCover * (0.72 + 0.42 * ridge)) * smoothstep(0.0, 0.14, effCover);
@@ -178,7 +90,7 @@ void main(){
   } else if (u_rain > 0.01 && col.a > 0.02) {
     float aboveA = texture2D(u_tex, clamp(v_uv - vec2(0.0, u_texelStep.y * 3.0), 0.0, 1.0)).a;
     float topRim = clamp(col.a - aboveA, 0.0, 1.0);
-    float wave = sin(v_uv.x * 13.0 - u_time * 1.3 + v_uv.y * 8.0);
+    float wave = sin(v_uv.x * 13.0 - u_time * 1.3 + v_uv.y * 8.0 + u_seed);
     float tilt = smoothstep(-0.35, 0.85, wave);
     float sheen = u_rain * (topRim * (0.14 + 0.12 * tilt) + 0.022 * tilt);
     col.rgb = min(vec3(col.a), col.rgb + vec3(0.74, 0.86, 0.96) * sheen * col.a);
@@ -187,7 +99,7 @@ void main(){
     float sunAboveA = texture2D(u_tex, clamp(v_uv + vec2(-u_texelStep.x * 3.5, -u_texelStep.y * 2.0), 0.0, 1.0)).a;
     float sunEdge = clamp(col.a - sunAboveA, 0.0, 1.0);
     float sunExposure = smoothstep(0.95, 0.10, v_uv.x * 0.72 + v_uv.y * 0.28);
-    float shimmer = 0.55 + 0.45 * sin(u_time * 1.3 + v_uv.x * 5.0);
+    float shimmer = 0.55 + 0.45 * sin(u_time * 1.3 + v_uv.x * 5.0 + u_seed);
     vec3 shadowTone = vec3(rgb.r * 0.80 + 0.04, rgb.g * 0.72 + 0.01, rgb.b * 0.76 + 0.05);
     vec3 litTone = mix(shadowTone, vec3(min(1.0, rgb.r * 1.18 + 0.06), min(1.0, rgb.g * 0.98 + 0.02), rgb.b * 0.68), sunExposure * 0.78);
     vec3 rimGlow = vec3(1.0, 0.74, 0.40) * (sunEdge * (0.26 + 0.16 * shimmer) + 0.055 * shimmer) * sunExposure;
@@ -199,7 +111,7 @@ void main(){
     float moonAboveA = texture2D(u_tex, clamp(v_uv + vec2(-u_texelStep.x * 3.5, -u_texelStep.y * 2.5), 0.0, 1.0)).a;
     float moonEdge = clamp(col.a - moonAboveA, 0.0, 1.0);
     float moonExposure = smoothstep(0.96, 0.08, v_uv.x * 0.68 + v_uv.y * 0.40);
-    float glint = 0.55 + 0.45 * sin(u_time * 1.0 + v_uv.x * 4.5);
+    float glint = 0.55 + 0.45 * sin(u_time * 1.0 + v_uv.x * 4.5 + u_seed);
     vec3 nightBase = vec3(rgb.r * 0.44 + 0.03, rgb.g * 0.52 + 0.04, rgb.b * 0.68 + 0.09);
     vec3 nightShadow = mix(nightBase, vec3(0.08, 0.14, 0.24), 0.32 * (1.0 - moonExposure));
     vec3 silverRim = vec3(0.76, 0.88, 0.99) * (moonEdge * (0.30 + 0.20 * glint) + 0.055 * glint) * moonExposure;
@@ -210,21 +122,110 @@ void main(){
   gl_FragColor = col;
 }`;
 
-function createBambooRig(gl) {
-  const archPoly = buildPolylineMetrics(bambooBeamArch);
-  const lowPoly = buildPolylineMetrics(bambooBeamLower);
+const BAMBOO_BACKBONE_VS = `
+attribute vec2 a_uv;
+uniform vec4 u_rect;
+uniform vec2 u_size;
+uniform vec2 u_srcSize;
+uniform float u_archBend;
+uniform float u_lowBend;
+uniform float u_trunkLean;
+varying vec2 v_uv;
+void main(){
+  v_uv = a_uv;
+  vec2 p = a_uv * u_srcSize;
+  float freeArch = clamp((1460.0 - p.x) / 1140.0, 0.0, 1.0);
+  float wLower = smoothstep(315.0, 465.0, p.y) * smoothstep(1430.0, 1170.0, p.x);
+  float archY = u_archBend * pow(freeArch, 1.55);
+  float archX = -0.00055 * u_archBend * u_archBend * pow(freeArch, 1.4);
+  float freeLow = clamp((p.y - 380.0) / 480.0, 0.0, 1.0);
+  float lowX = -u_lowBend * 0.35 * pow(freeLow, 1.55);
+  float lowY = u_lowBend * 0.55 * pow(freeLow, 1.5);
+  float sTrunk = clamp((860.0 - p.y) / 860.0, 0.0, 1.0);
+  vec2 disp = vec2(
+    mix(archX, lowX, wLower) + u_trunkLean * sTrunk * sTrunk,
+    mix(archY, lowY, wLower) + abs(u_trunkLean) * 0.06 * sTrunk * sTrunk
+  );
+  vec2 screen = u_rect.xy + ((p + disp) / u_srcSize) * u_rect.zw;
+  gl_Position = vec4(screen.x / u_size.x * 2.0 - 1.0, 1.0 - screen.y / u_size.y * 2.0, 0.0, 1.0);
+}`;
 
-  // Beam modal state: calm, weighty Euler-Bernoulli cantilever inertia (zero mechanical rattle!)
-  const arch = { q1: 0, v1: 0, q2: 0, v2: 0, qx: 0, vx: 0, windBend: 0, shed: 0 };
-  const low  = { q1: 0, v1: 0, q2: 0, v2: 0, qx: 0, vx: 0, windBend: 0, shed: 0 };
-  const trunk = { q: 0, v: 0 };
-  // Two localized soft traveling brush dents for organic local compliance
-  const dents = [
-    { s: 0.5, amp: 0, vel: 0, wArch: 0, wLow: 0 },
-    { s: 0.5, amp: 0, vel: 0, wArch: 0, wLow: 0 },
-  ];
-  let nextDent = 0;
-  let shedSpot = { u: 0.5, v: 0.3, amount: 0 };
+// Exact clamped Euler-Bernoulli cantilever kinematics per individual twig:
+// alpha(0) = 0, y_c(0) = 0 (C1-smooth node joint, zero hinge crease), and
+// cross-section offset `b` rotates rigidly perpendicular to the local twig curve
+// (zero Play-Doh blade stretching!).
+const BAMBOO_TWIG_VS = `
+attribute vec2 a_local;
+uniform vec4 u_rect;
+uniform vec2 u_size;
+uniform vec2 u_srcSize;
+uniform vec4 u_bbox;       // x0, y0, w, h in source px
+uniform vec2 u_pivot;      // clamped bamboo node in source px
+uniform vec2 u_attach;     // displaced bamboo node on parent backbone in source px
+uniform vec2 u_stemDir;    // unit tangent T (pivot -> tip)
+uniform float u_stemLen;   // length L in source px
+uniform float u_angle;     // fundamental clamped cantilever tip slope (rad)
+uniform float u_angle2;    // 2nd-mode inertia follow-through slope (rad)
+varying vec2 v_uv;
+void main(){
+  vec2 srcPx = u_bbox.xy + a_local * u_bbox.zw;
+  v_uv = srcPx / u_srcSize;
+  vec2 d = srcPx - u_pivot;
+  vec2 T = u_stemDir;
+  vec2 N = vec2(-T.y, T.x);
+  float a = dot(d, T);
+  float b = dot(d, N);
+  float s = clamp(a / max(u_stemLen, 1.0), 0.0, 1.0);
+  float alpha = u_angle * (1.5 * s - 0.5 * s * s) + u_angle2 * s * (s - 0.55);
+  float yc = u_stemLen * (u_angle * (0.75 * s * s - 0.16667 * s * s * s) + u_angle2 * (0.33333 * s * s * s - 0.275 * s * s));
+  float xc = a - 0.28 * u_stemLen * u_angle * u_angle * pow(s, 2.2);
+  float ca = cos(alpha), sa = sin(alpha);
+  vec2 worldSrc = u_attach + T * (xc - b * sa) + N * (yc + b * ca);
+  vec2 screen = u_rect.xy + (worldSrc / u_srcSize) * u_rect.zw;
+  gl_Position = vec4(screen.x / u_size.x * 2.0 - 1.0, 1.0 - screen.y / u_size.y * 2.0, 0.0, 1.0);
+}`;
+
+function createBambooRig(gl) {
+  const leafKeys = ['leafRed', 'leafGold', 'leafAmber'];
+  const twigs = bambooTwigDefs.map((def, index) => {
+    const [px, py] = def.pivot;
+    const [tx, ty] = def.tip;
+    const dx = tx - px, dy = ty - py;
+    const len = Math.hypot(dx, dy);
+    const ux = dx / len, uy = dy / len;
+    return {
+      ...def,
+      index,
+      layer: 2,
+      stemDir: [ux, uy],
+      stemNorm: [-uy, ux],
+      stemLen: len,
+      freeX: clamp(1 - px / 1460, 0, 1),
+      // Poised air-damped bamboo springs: smooth yield + 1 soft settle, zero mechanical rattle!
+      w1: 2.9 + (index % 4) * 0.28,
+      z1: 0.68 + (index % 3) * 0.035,
+      w2: 5.8 + (index % 4) * 0.35,
+      z2: 0.66 + (index % 3) * 0.025,
+      phase: index * 1.97,
+      angle: 0, vel: 0,
+      angle2: 0, vel2: 0,
+      windAngle: 0,
+      worldAngle: 0,
+      snowShed: 0,
+      liveX: px, liveY: py,
+      tipX: tx, tipY: ty,
+      tipVx: 0, tipVy: 0,
+      leafKey: leafKeys[index % 3],
+      sprite: bambooAtlasLeaves[leafKeys[index % 3]],
+      sx: 0.165, sy: 0.165,
+    };
+  });
+
+  // Whisper-subtle sympathetic backbone reaction (stays rock-steady during mouse brushing).
+  let reactArch = 0, reactArchV = 0;
+  let reactLow = 0, reactLowV = 0;
+  let reactTrunk = 0, reactTrunkV = 0;
+  let curArchBend = 0, curLowBend = 0, curTrunkLean = 0;
 
   let active = false;
   let previous = null;
@@ -232,71 +233,58 @@ function createBambooRig(gl) {
   const snowBursts = [];
   let queuedRelease = null;
   let lastRelease = -Infinity;
-  let swipeWork = 0, lastHit = -Infinity, lastBeam = '';
-  let lastRustle = 0, lastTime = 0;
+  let swipeWork = 0, lastHit = -Infinity, lastTwig = -1;
 
-  function samplePointField(px, py) {
-    const a = projectOntoPolyline(px, py, archPoly);
-    const l = projectOntoPolyline(px, py, lowPoly);
-    // Smooth softmax partition between upper arch and lower cascade (C-infinity smooth, zero seam!)
-    const ka = Math.exp(-a.dist / 135);
-    const kl = Math.exp(-l.dist / 135);
-    const sum = ka + kl + 1e-6;
-    return {
-      sa: a.s, sl: l.s,
-      wa: ka / sum, wl: kl / sum,
-      arch: a, low: l,
-      trunkS: clamp((860 - py) / 860, 0, 1),
-    };
+  function evalTwigPoint(t, px, py) {
+    const dx = px - t.pivot[0], dy = py - t.pivot[1];
+    const [Tx, Ty] = t.stemDir;
+    const [Nx, Ny] = t.stemNorm;
+    const a = dx * Tx + dy * Ty;
+    const b = dx * Nx + dy * Ny;
+    const L = t.stemLen;
+    const s = clamp(a / L, 0, 1);
+    const totalAng = t.angle + t.windAngle;
+    const alpha = totalAng * (1.5 * s - 0.5 * s * s) + t.angle2 * s * (s - 0.55);
+    const yc = L * (totalAng * (0.75 * s * s - 0.16667 * s * s * s) + t.angle2 * (0.33333 * s * s * s - 0.275 * s * s));
+    const xc = a - 0.28 * L * totalAng * totalAng * Math.pow(s, 2.2);
+    const ca = Math.cos(alpha), sa = Math.sin(alpha);
+    return [
+      t.liveX + Tx * (xc - b * sa) + Nx * (yc + b * ca),
+      t.liveY + Ty * (xc - b * sa) + Ny * (yc + b * ca),
+    ];
   }
 
-  function evalDisplacement(px, py) {
-    const f = samplePointField(px, py);
-    const sa = f.sa, sl = f.sl;
-    const dArchN = arch.q1 * phi1(sa) + arch.q2 * phi2(sa) + arch.windBend * phi1(sa)
-      + dents[0].amp * localEnv(sa, dents[0].s) * dents[0].wArch
-      + dents[1].amp * localEnv(sa, dents[1].s) * dents[1].wArch;
-    const aTot = arch.q1 + arch.windBend;
-    const dArchT = arch.qx * sa * sa - (0.00055 * aTot * aTot + 0.00018 * arch.q2 * arch.q2) * Math.pow(sa, 1.4);
+  function updateTwigPose(t, elapsed, windFn, weatherFn, pointerWindFn, intensity, leafAmt, reduceMotion) {
+    const prevTx = t.tipX, prevTy = t.tipY;
+    const [bdx, bdy] = evalBackboneDisp(t.pivot[0], t.pivot[1], curArchBend, curLowBend, curTrunkLean);
+    t.liveX = t.pivot[0] + bdx;
+    t.liveY = t.pivot[1] + bdy;
 
-    const dLowN = low.q1 * phi1(sl) + low.q2 * phi2(sl) + low.windBend * phi1(sl)
-      + dents[0].amp * localEnv(sl, dents[0].s) * dents[0].wLow
-      + dents[1].amp * localEnv(sl, dents[1].s) * dents[1].wLow;
-    const lTot = low.q1 + low.windBend;
-    const dLowT = low.qx * sl * sl - (0.00050 * lTot * lTot + 0.00016 * low.q2 * low.q2) * Math.pow(sl, 1.4);
+    const lag = t.parent === 'arch' ? 0.04 + t.freeX * 0.06 : 0.10;
+    const xNorm = t.pivot[0] / bambooSourceW;
+    const wForce = windFn ? windFn(elapsed - lag, 2, xNorm) : 0;
+    const pForce = pointerWindFn ? pointerWindFn(elapsed - lag, xNorm) : 0;
+    const force = wForce + pForce;
+    const droop = weatherFn ? clamp(weatherFn(elapsed - lag), 0, 1) * 0.045 * intensity : 0;
+    const weight = reduceMotion ? 0.29 : 1;
+    // Direct wind onto twig's downward-side normal (+N when pointing left-down).
+    const sign = t.stemNorm[1] >= 0 ? 1 : -1;
+    const rustle = (0.008 + 0.014 * t.freeX) * Math.sin(elapsed * (2.0 + (t.index % 4) * 0.4) + t.phase) * clamp(Math.abs(force) * 2.2, 0, 1) * leafAmt;
+    t.windAngle = ((force * 0.14 * (0.55 + 0.55 * t.freeX) * intensity + droop) * sign + rustle) * weight;
+    t.worldAngle = t.angle + t.windAngle;
 
-    const ts2 = f.trunkS * f.trunkS;
-    const dx = (f.arch.nx * dArchN + f.arch.tx * dArchT) * f.wa
-      + (f.low.nx * dLowN + f.low.tx * dLowT) * f.wl
-      + trunk.q * ts2;
-    const dy = (f.arch.ny * dArchN + f.arch.ty * dArchT) * f.wa
-      + (f.low.ny * dLowN + f.low.ty * dLowT) * f.wl
-      + Math.abs(trunk.q) * 0.08 * ts2;
-    return [dx, dy];
+    const [tx, ty] = evalTwigPoint(t, t.tip[0], t.tip[1]);
+    t.tipX = tx;
+    t.tipY = ty;
+    t.tipVx = clamp((t.tipX - prevTx) * 30, -80, 80);
+    t.tipVy = clamp((t.tipY - prevTy) * 30, -80, 80);
   }
 
-  // Expose live hanging tip objects for raindrops, snow & approved smooth falling leaves.
-  const leafKeys = ['leafRed', 'leafGold', 'leafAmber'];
-  const tipSites = bambooRawTips.map((t, i) => ({
-    ...t, idx: i, layer: 2,
-    tipX: t.px, tipY: t.py, tipVx: 0, tipVy: 0, worldAngle: 0,
-    phase: i * 1.93,
-    leafKey: leafKeys[i % 3],
-    sprite: bambooAtlasLeaves[leafKeys[i % 3]],
-    sx: 0.165, sy: 0.165,
-  }));
-
-  function updateTipSites() {
-    for (const site of tipSites) {
-      const prevX = site.tipX, prevY = site.tipY;
-      const [dx, dy] = evalDisplacement(site.px, site.py);
-      site.tipX = site.px + dx;
-      site.tipY = site.py + dy;
-      site.tipVx = clamp((site.tipX - prevX) * 30, -80, 80);
-      site.tipVy = clamp((site.tipY - prevY) * 30, -80, 80);
-      const b = site.beam === 'arch' ? arch : low;
-      site.worldAngle = clamp((b.q1 + b.windBend) * 0.0022 * site.s, -0.35, 0.35);
-    }
+  function distToSegment(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const l2 = dx * dx + dy * dy;
+    const s = l2 > 0 ? clamp(((px - x1) * dx + (py - y1) * dy) / l2, 0, 1) : 0;
+    return [Math.hypot(px - (x1 + s * dx), py - (y1 + s * dy)), s];
   }
 
   function move(clientX, clientY, time, scene, hitFn, recordSnow = false) {
@@ -315,88 +303,97 @@ function createBambooRig(gl) {
     const ov = (old.y - sy) / scene.h * bambooSourceH;
     if (Math.max(u, ou) < 0 || Math.min(u, ou) > bambooSourceW || Math.max(v, ov) < 0 || Math.min(v, ov) > bambooSourceH) return false;
 
-    // Require proximity to actual painted bamboo alpha (avoids ghost triggers in empty sky).
-    let hitFound = false;
-    const steps = Math.max(1, Math.ceil(distance / 10));
-    let hitU = u, hitV = v;
-    for (let i = steps; i >= 1; i--) {
-      const tu = mix(ou, u, i / steps), tv = mix(ov, v, i / steps);
-      if (!hitFn || hitFn(clamp(tu / bambooSourceW, 0, 1), clamp(tv / bambooSourceH, 0, 1))) {
-        hitU = tu; hitV = tv; hitFound = true; break;
-      }
+    const midX = (u + ou) * 0.5, midY = (v + ov) * 0.5;
+    // Check actual painted alpha near the cursor so empty sky never ghosts.
+    if (hitFn && !hitFn(clamp(u / bambooSourceW, 0, 1), clamp(v / bambooSourceH, 0, 1)) &&
+        !hitFn(clamp(midX / bambooSourceW, 0, 1), clamp(midY / bambooSourceH, 0, 1))) {
+      return false;
     }
-    if (!hitFound) return false;
-
-    const f = samplePointField(hitU, hitV);
-    const isArch = f.wa >= f.wl;
-    const beam = isArch ? arch : low;
-    const bData = isArch ? f.arch : f.low;
-    const sHit = bData.s;
-    if (sHit < 0.08) return false;
 
     const dux = u - ou, duy = v - ov;
+    const duLen = Math.max(1, Math.hypot(dux, duy));
     const dtMs = Math.max(time - old.time, 9);
     const speed = distance / dtMs;
-    const swipeGain = clamp(distance / 32, 0.25, 1.0) * (0.55 + 0.65 * smooth(speed / 0.85));
+    const swipeGain = clamp(distance / 30, 0.25, 1.0) * (0.58 + 0.62 * smooth(speed / 0.85));
 
-    // True directional projection of cursor momentum onto local elastic beam normal & tangent!
-    const normPush = (dux * bData.nx + duy * bData.ny) / Math.max(1, Math.hypot(dux, duy));
-    const tangPush = (dux * bData.tx + duy * bData.ty) / Math.max(1, Math.hypot(dux, duy));
-    // Gentle side sway even when gliding strictly horizontally along the arch.
-    const driveN = (Math.abs(normPush) > 0.15 ? normPush : normPush + (tangPush >= 0 ? -0.35 : 0.35)) * swipeGain;
-    const driveT = tangPush * swipeGain;
+    // Find ONLY the specific individual twig(s) under the cursor!
+    let bestTwig = null, bestScore = 0;
+    const hits = [];
+    for (const t of twigs) {
+      const [dist, sHit] = distToSegment(midX, midY, t.liveX, t.liveY, t.tipX, t.tipY);
+      const radius = 68 + Math.min(26, t.stemLen * 0.10);
+      if (dist > radius) continue;
+      // Score strongly favors the twig whose live stem is closest to cursor.
+      const proximity = 1 - dist / radius;
+      const score = proximity * (0.45 + 0.55 * sHit);
+      hits.push({ t, dist, sHit, score });
+      if (score > bestScore) { bestScore = score; bestTwig = t; }
+    }
+    if (!hits.length || !bestTwig) return false;
 
-    // Mode 1 (fundamental bow) + Mode 2 (opposite-signed inertia lag near mid-span -> real whip!)
-    const w1 = phi1(sHit);
-    const w2 = phi2(sHit);
-    const impulse = isArch ? 360 : 295;
-    beam.v1 = clamp(beam.v1 + driveN * w1 * impulse, -340, 340);
-    beam.v2 = clamp(beam.v2 + driveN * w2 * impulse * 1.15, -260, 260);
-    beam.vx = clamp(beam.vx + driveT * sHit * 180, -210, 210);
-    // Reaction torque softly leans the clamped upright stalk!
-    trunk.v = clamp(trunk.v + dux / Math.max(1, distance) * swipeGain * sHit * 48, -68, 68);
+    // Apply primary impulse to the directly brushed twig; secondary twigs only if very close.
+    for (const h of hits) {
+      const { t, sHit, score } = h;
+      const weight = t === bestTwig ? 1.0 : Math.min(0.45, score / Math.max(0.01, bestScore) * 0.40);
+      const [Nx, Ny] = t.stemNorm;
+      const [Tx, Ty] = t.stemDir;
+      const nDot = (dux * Nx + duy * Ny) / duLen;
+      const tDot = (dux * Tx + duy * Ty) / duLen;
+      // Gentle parting push when gliding almost straight along a twig stem.
+      let driveN = nDot;
+      if (Math.abs(nDot) < 0.22) {
+        const side = (midX - t.liveX) * Ty - (midY - t.liveY) * Tx;
+        driveN += (side >= 0 ? -1 : 1) * (0.22 - Math.abs(nDot)) * 1.15;
+      }
+      const lever = 0.45 + 0.55 * Math.max(0.2, sHit);
+      const imp = clamp(driveN * swipeGain * lever * 2.15 * weight, -1.65, 1.65);
+      t.vel = clamp(t.vel + imp, -2.5, 2.5);
+      // Opposite-signed 2nd-mode impulse at mid-span creates genuine tip inertia lag!
+      const mode2Factor = sHit < 0.65 ? -0.58 : 0.35;
+      t.vel2 = clamp(t.vel2 + imp * mode2Factor, -1.25, 1.25);
 
-    // Trigger soft localized traveling brush flex right where the hand touched.
-    const dent = dents[nextDent];
-    nextDent = (nextDent + 1) % dents.length;
-    dent.s = clamp(sHit, 0.20, 0.92);
-    dent.wArch = isArch ? 1 : 0;
-    dent.wLow = isArch ? 0 : 1;
-    dent.vel = clamp(dent.vel + driveN * 240, -230, 230);
+      // Whisper-tiny sympathetic reaction on parent backbone (never whole-tree wobble!).
+      if (t === bestTwig) {
+        if (t.parent === 'arch') reactArchV = clamp(reactArchV + duy / duLen * swipeGain * 6.5, -18, 18);
+        else reactLowV = clamp(reactLowV + dux / duLen * swipeGain * 5.0, -14, 14);
+        reactTrunkV = clamp(reactTrunkV + dux / duLen * swipeGain * 2.2, -6, 6);
+      }
 
-    // Per-region & spot snow shedding when brushing snowy bamboo.
-    if (recordSnow) {
-      const shake = clamp(Math.abs(driveN) * 0.65 + swipeGain * 0.28, 0, 0.92);
-      if (shake > 0.14) {
-        beam.shed = clamp(beam.shed + shake * 0.48, 0, 0.92);
-        shedSpot = { u: hitU / bambooSourceW, v: hitV / bambooSourceH, amount: clamp(shedSpot.amount + shake * 0.65, 0, 0.95) };
-        if (shake > 0.22 && time - lastSnowBurst > 105) {
-          snowBursts.push({
-            u: clamp(hitU / bambooSourceW, 0, 1),
-            v: clamp(hitV / bambooSourceH, 0, 1),
-            vx: clamp(dx / dtMs * 40, -90, 90),
-            vy: clamp(dy / dtMs * 30, -45, 78),
-            power: shake,
-          });
-          if (snowBursts.length > 14) snowBursts.shift();
-          lastSnowBurst = time;
+      if (recordSnow) {
+        const shake = clamp(Math.abs(imp) * 0.58 + swipeGain * 0.24 * weight, 0, 0.92);
+        if (shake > 0.14) {
+          t.snowShed = clamp(t.snowShed + shake * 0.62, 0, 0.94);
+          if (t === bestTwig && shake > 0.20 && time - lastSnowBurst > 105) {
+            snowBursts.push({
+              u: clamp(mix(t.liveX, t.tipX, 0.65) / bambooSourceW, 0, 1),
+              v: clamp(mix(t.liveY, t.tipY, 0.65) / bambooSourceH, 0, 1),
+              vx: clamp(dx / dtMs * 40, -90, 90),
+              vy: clamp(dy / dtMs * 30, -45, 78),
+              power: shake,
+            });
+            if (snowBursts.length > 14) snowBursts.shift();
+            lastSnowBurst = time;
+          }
         }
       }
     }
 
-    const elapsed = time - lastHit;
-    const bName = isArch ? 'arch' : 'lower';
-    swipeWork = (bName === lastBeam && elapsed < 260 ? swipeWork * Math.exp(-elapsed / 420) : 0) + swipeGain * smooth((speed - 0.36) / 0.8);
-    lastHit = time;
-    lastBeam = bName;
-    if (swipeWork > 1.35 && time - lastRelease > 3600) {
-      // Pick closest hanging tip to the brushed spot for a seamless real-tip launch.
-      let bestTip = tipSites[0], bestD = Infinity;
-      for (const ts of tipSites) {
-        const d = Math.hypot(ts.px - hitU, ts.py - hitV);
-        if (d < bestD) { bestD = d; bestTip = ts; }
+    // Subtle 10% sympathetic sway only to immediate neighbor twigs on the same parent cane.
+    for (const other of twigs) {
+      if (other === bestTwig || other.parent !== bestTwig.parent) continue;
+      const d = Math.hypot(other.pivot[0] - bestTwig.pivot[0], other.pivot[1] - bestTwig.pivot[1]);
+      if (d < 160) {
+        const share = (1 - d / 160) * 0.10;
+        other.vel = clamp(other.vel + bestTwig.vel * share, -2.5, 2.5);
       }
-      queuedRelease = { tipIdx: bestTip.idx, direction: dx >= 0 ? 1 : -1, time: time + 65 };
+    }
+
+    const elapsed = time - lastHit;
+    swipeWork = (bestTwig.index === lastTwig && elapsed < 260 ? swipeWork * Math.exp(-elapsed / 420) : 0) + swipeGain * smooth((speed - 0.36) / 0.8);
+    lastHit = time;
+    lastTwig = bestTwig.index;
+    if (swipeWork > 1.35 && time - lastRelease > 3600) {
+      queuedRelease = { tipIdx: bestTwig.index, direction: dx >= 0 ? 1 : -1, time: time + 65 };
       lastRelease = time;
       swipeWork = 0;
     }
@@ -404,54 +401,44 @@ function createBambooRig(gl) {
     return true;
   }
 
-  function stepBeam(b, dt, w1, z1, w2, z2, wx, zx, maxQ1, maxQ2, maxQx) {
-    b.v1 -= (b.q1 * w1 * w1 + b.v1 * 2 * z1 * w1) * dt;
-    b.q1 = clamp(b.q1 + b.v1 * dt, -maxQ1, maxQ1);
-    if (Math.abs(b.q1) < 0.04 && Math.abs(b.v1) < 0.25) b.q1 = b.v1 = 0;
-
-    b.v2 -= (b.q2 * w2 * w2 + b.v2 * 2 * z2 * w2) * dt;
-    b.q2 = clamp(b.q2 + b.v2 * dt, -maxQ2, maxQ2);
-    if (Math.abs(b.q2) < 0.04 && Math.abs(b.v2) < 0.25) b.q2 = b.v2 = 0;
-
-    b.vx -= (b.qx * wx * wx + b.vx * 2 * zx * wx) * dt;
-    b.qx = clamp(b.qx + b.vx * dt, -maxQx, maxQx);
-    if (Math.abs(b.qx) < 0.04 && Math.abs(b.vx) < 0.25) b.qx = b.vx = 0;
-
-    return Boolean(b.q1 || b.v1 || b.q2 || b.v2 || b.qx || b.vx);
-  }
-
   function step(dt) {
     active = false;
-    // Heavy, poised bamboo elasticity: smooth yield + at most 1 gentle settle, zero hinge rattle!
-    if (stepBeam(arch, dt, 2.55, 0.68, 5.4, 0.64, 2.8, 0.72, 115, 48, 62)) active = true;
-    if (stepBeam(low,  dt, 2.95, 0.70, 5.9, 0.66, 3.1, 0.74, 88, 36, 48)) active = true;
+    // Whisper backbone reaction springs
+    reactArchV -= (reactArch * 2.5 * 2.5 + reactArchV * 2 * 0.78 * 2.5) * dt;
+    reactArch = clamp(reactArch + reactArchV * dt, -5.0, 5.0);
+    if (Math.abs(reactArch) < 0.02 && Math.abs(reactArchV) < 0.1) reactArch = reactArchV = 0;
 
-    trunk.v -= (trunk.q * 1.95 * 1.95 + trunk.v * 2 * 0.76 * 1.95) * dt;
-    trunk.q = clamp(trunk.q + trunk.v * dt, -26, 26);
-    if (Math.abs(trunk.q) < 0.03 && Math.abs(trunk.v) < 0.15) trunk.q = trunk.v = 0;
-    if (trunk.q || trunk.v) active = true;
+    reactLowV -= (reactLow * 2.8 * 2.8 + reactLowV * 2 * 0.78 * 2.8) * dt;
+    reactLow = clamp(reactLow + reactLowV * dt, -4.0, 4.0);
+    if (Math.abs(reactLow) < 0.02 && Math.abs(reactLowV) < 0.1) reactLow = reactLowV = 0;
 
-    for (const d of dents) {
-      d.vel -= (d.amp * 3.6 * 3.6 + d.vel * 2 * 0.76 * 3.6) * dt;
-      d.amp = clamp(d.amp + d.vel * dt, -42, 42);
-      // Gently carry elastic dent outward toward the tip as it settles!
-      if (Math.abs(d.amp) > 0.2) d.s = Math.min(0.98, d.s + dt * 0.16);
-      if (Math.abs(d.amp) < 0.04 && Math.abs(d.vel) < 0.25) d.amp = d.vel = 0;
-      if (d.amp || d.vel) active = true;
+    reactTrunkV -= (reactTrunk * 2.0 * 2.0 + reactTrunkV * 2 * 0.80 * 2.0) * dt;
+    reactTrunk = clamp(reactTrunk + reactTrunkV * dt, -2.0, 2.0);
+    if (Math.abs(reactTrunk) < 0.01 && Math.abs(reactTrunkV) < 0.05) reactTrunk = reactTrunkV = 0;
+
+    if (reactArch || reactArchV || reactLow || reactLowV || reactTrunk || reactTrunkV) active = true;
+
+    for (const t of twigs) {
+      t.vel -= (t.angle * t.w1 * t.w1 + t.vel * 2 * t.z1 * t.w1) * dt;
+      t.angle = clamp(t.angle + t.vel * dt, -0.36, 0.36);
+      if (Math.abs(t.angle) < 0.0004 && Math.abs(t.vel) < 0.003) t.angle = t.vel = 0;
+
+      t.vel2 -= (t.angle2 * t.w2 * t.w2 + t.vel2 * 2 * t.z2 * t.w2) * dt;
+      t.angle2 = clamp(t.angle2 + t.vel2 * dt, -0.18, 0.18);
+      if (Math.abs(t.angle2) < 0.0004 && Math.abs(t.vel2) < 0.003) t.angle2 = t.vel2 = 0;
+
+      if (t.angle || t.vel || t.angle2 || t.vel2) active = true;
     }
   }
 
   function stepSnow(dt, refillRate = 1) {
     let any = false;
-    for (const b of [arch, low]) {
-      if (b.shed > 0) {
-        b.shed = Math.max(0, b.shed - dt * 0.022 * refillRate);
-        if (b.shed > 0.002) any = true; else b.shed = 0;
+    for (const t of twigs) {
+      if (t.snowShed > 0) {
+        t.snowShed = Math.max(0, t.snowShed - dt * 0.024 * refillRate);
+        if (t.snowShed > 0.002) any = true;
+        else t.snowShed = 0;
       }
-    }
-    if (shedSpot.amount > 0) {
-      shedSpot.amount = Math.max(0, shedSpot.amount - dt * 0.024 * refillRate);
-      if (shedSpot.amount > 0.002) any = true; else shedSpot.amount = 0;
     }
     return any;
   }
@@ -469,15 +456,15 @@ function createBambooRig(gl) {
   }
 
   function clear() {
-    for (const b of [arch, low]) { b.q1 = b.v1 = b.q2 = b.v2 = b.qx = b.vx = b.windBend = b.shed = 0; }
-    trunk.q = trunk.v = 0;
-    for (const d of dents) { d.amp = d.vel = 0; }
-    shedSpot.amount = 0;
+    reactArch = reactArchV = reactLow = reactLowV = reactTrunk = reactTrunkV = 0;
+    for (const t of twigs) {
+      t.angle = t.vel = t.angle2 = t.vel2 = t.windAngle = t.worldAngle = t.snowShed = 0;
+    }
     snowBursts.length = 0;
     previous = queuedRelease = null;
     swipeWork = 0;
     lastHit = lastRelease = lastSnowBurst = -Infinity;
-    lastBeam = '';
+    lastTwig = -1;
     active = false;
   }
 
@@ -491,156 +478,183 @@ function createBambooRig(gl) {
       if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
       return sh;
     };
-    const prog = gl.createProgram();
-    gl.attachShader(prog, compile(gl.VERTEX_SHADER, BAMBOO_BEAM_VS));
-    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, BAMBOO_BEAM_FS));
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-
-    const uniformNames = [
-      'u_rect', 'u_size', 'u_srcSize', 'u_archState', 'u_lowState', 'u_trunkState',
-      'u_dent0', 'u_dent1', 'u_time', 'u_rustle', 'u_tex', 'u_dryTex', 'u_rain',
-      'u_snowMode', 'u_snowCover', 'u_shedInfo', 'u_beamShed', 'u_dusk', 'u_night',
-      'u_lightOn', 'u_texelStep',
+    const makeProg = (vs, fs, attr, uniforms) => {
+      const prog = gl.createProgram();
+      gl.attachShader(prog, compile(gl.VERTEX_SHADER, vs));
+      gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+      const U = {};
+      for (const n of uniforms) U[n] = gl.getUniformLocation(prog, n);
+      return { prog, attr: gl.getAttribLocation(prog, attr), U };
+    };
+    const commonU = [
+      'u_rect', 'u_size', 'u_srcSize', 'u_tex', 'u_dryTex', 'u_mask',
+      'u_pieceId', 'u_pivot', 'u_time', 'u_rain', 'u_snowMode', 'u_snowCover',
+      'u_sprayShed', 'u_dusk', 'u_night', 'u_lightOn', 'u_seed', 'u_texelStep',
     ];
-    const U = {};
-    for (const n of uniformNames) U[n] = gl.getUniformLocation(prog, n);
-    const attrs = {
-      a_uv: gl.getAttribLocation(prog, 'a_uv'),
-      a_beamS: gl.getAttribLocation(prog, 'a_beamS'),
-      a_beamW: gl.getAttribLocation(prog, 'a_beamW'),
-      a_archDir: gl.getAttribLocation(prog, 'a_archDir'),
-      a_lowDir: gl.getAttribLocation(prog, 'a_lowDir'),
-      a_trunkS: gl.getAttribLocation(prog, 'a_trunkS'),
-    };
+    const backbone = makeProg(BAMBOO_BACKBONE_VS, BAMBOO_TWIG_FS, 'a_uv',
+      [...commonU, 'u_archBend', 'u_lowBend', 'u_trunkLean']);
+    const twig = makeProg(BAMBOO_TWIG_VS, BAMBOO_TWIG_FS, 'a_local',
+      [...commonU, 'u_bbox', 'u_attach', 'u_stemDir', 'u_stemLen', 'u_angle', 'u_angle2']);
 
-    // Build static 64x40 continuous mesh with precomputed Euler-Bernoulli beam fields.
-    // Interleaved stride = 15 floats: uv(2), beamS(2), beamW(2), archDir(4), lowDir(4), trunkS(1)
-    const nx = 64, ny = 40;
-    const verts = [];
-    const pushVertex = (u, v) => {
-      const f = samplePointField(u * bambooSourceW, v * bambooSourceH);
-      verts.push(
-        u, v,
-        f.sa, f.sl,
-        f.wa, f.wl,
-        f.arch.tx, f.arch.ty, f.arch.nx, f.arch.ny,
-        f.low.tx, f.low.ty, f.low.nx, f.low.ny,
-        f.trunkS
-      );
-    };
-    for (let j = 0; j < ny; j++) {
-      const v0 = j / ny, v1 = (j + 1) / ny;
-      for (let i = 0; i < nx; i++) {
-        const u0 = i / nx, u1 = (i + 1) / nx;
-        pushVertex(u0, v0); pushVertex(u1, v0); pushVertex(u0, v1);
-        pushVertex(u0, v1); pushVertex(u1, v0); pushVertex(u1, v1);
+    const buildGrid = (nx, ny) => {
+      const verts = [];
+      for (let j = 0; j < ny; j++) {
+        const y0 = j / ny, y1 = (j + 1) / ny;
+        for (let i = 0; i < nx; i++) {
+          const x0 = i / nx, x1 = (i + 1) / nx;
+          verts.push(x0, y0, x1, y0, x0, y1, x0, y1, x1, y0, x1, y1);
+        }
       }
-    }
-    const buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
-
-    glState = { prog, U, attrs, buf, count: verts.length / 15, stride: 15 * 4 };
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+      return { buf, count: verts.length / 2 };
+    };
+    glState = {
+      backbone, twig,
+      backboneGrid: buildGrid(28, 16),
+      twigGrid: buildGrid(10, 6),
+    };
     return glState;
   }
 
-  function renderGL(scene, artwork, dryArtwork, state) {
+  function renderGL(scene, artwork, dryArtwork, maskTex, state) {
     const G = ensureGL();
-    if (!G || !artwork?.canopyTex || !dryArtwork?.canopyTex) return;
+    if (!G || !artwork?.canopyTex || !dryArtwork?.canopyTex || !maskTex) return;
     const { x, y, w, h, dpr } = scene;
-    const { bends, press, elapsed, mode, snowCover, rainWet, lightOn, windFn, weatherFn, pointerWindFn, intensity, leafAmt, reduceMotion } = state;
+    const { bends, elapsed, mode, snowCover, rainWet, lightOn, windFn, weatherFn, pointerWindFn, intensity, leafAmt, reduceMotion } = state;
 
     const weight = reduceMotion ? 0.29 : 1;
-    const wArch = windFn ? windFn(elapsed - 0.04, 2, 0.35) : 0;
-    const pArch = pointerWindFn ? pointerWindFn(elapsed - 0.04, 0.35) : 0;
-    const wLow  = windFn ? windFn(elapsed - 0.10, 1, 0.72) : 0;
-    const pLow  = pointerWindFn ? pointerWindFn(elapsed - 0.10, 0.72) : 0;
-    const droop = weatherFn ? clamp(weatherFn(elapsed - 0.06), 0, 1) * 32 * intensity * weight : 0;
+    const wArch = windFn ? windFn(elapsed - 0.05, 2, 0.45) : 0;
+    const pArch = pointerWindFn ? pointerWindFn(elapsed - 0.05, 0.45) : 0;
+    const droop = weatherFn ? clamp(weatherFn(elapsed - 0.06), 0, 1) * 20 * intensity : 0;
 
-    // Gentle wind-driven bow along the clamped elastic beams (positive = downward/outward droop).
-    arch.windBend = (bends[2] * 380 + (wArch + pArch) * 26 * intensity) * weight + droop;
-    low.windBend  = (bends[1] * 280 + (wLow + pLow) * 18 * intensity) * weight + droop * 0.7;
-    lastRustle = clamp(press[2], 0, 1.3) * leafAmt * weight;
-    lastTime = elapsed;
+    curArchBend = (bends[2] * 260 + (wArch + pArch) * 18 * intensity + droop) * weight + reactArch;
+    curLowBend = (bends[1] * 200 + (wArch + pArch) * 12 * intensity + droop * 0.6) * weight + reactLow;
+    curTrunkLean = (-bends[2] * 18) * weight + reactTrunk;
 
-    updateTipSites();
+    for (const t of twigs) {
+      updateTwigPose(t, elapsed, windFn, weatherFn, pointerWindFn, intensity, leafAmt, reduceMotion);
+    }
 
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
-    gl.useProgram(G.prog);
-    gl.bindBuffer(gl.ARRAY_BUFFER, G.buf);
-    const bind = (loc, size, offsetFloats) => {
-      if (loc < 0) return;
-      gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, G.stride, offsetFloats * 4);
-    };
-    bind(G.attrs.a_uv, 2, 0);
-    bind(G.attrs.a_beamS, 2, 2);
-    bind(G.attrs.a_beamW, 2, 4);
-    bind(G.attrs.a_archDir, 4, 6);
-    bind(G.attrs.a_lowDir, 4, 10);
-    bind(G.attrs.a_trunkS, 1, 14);
+    const snowMode = Number(mode === 'snow' && Boolean(artwork.snowTex));
+    const duskMode = Number(mode === 'dusk');
+    const nightMode = Number(mode === 'night');
+    const lightFlag = Number(lightOn);
+    const rectY = (y || 0) * dpr;
 
+    let shedSum = 0;
+    for (const t of twigs) shedSum += t.snowShed;
+    const backboneShed = clamp(shedSum / twigs.length * 1.1, 0, 0.75);
+
+    // 1. Draw backbone (ID = 0)
+    const B = G.backbone;
+    gl.useProgram(B.prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, G.backboneGrid.buf);
+    gl.enableVertexAttribArray(B.attr);
+    gl.vertexAttribPointer(B.attr, 2, gl.FLOAT, false, 0, 0);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, maskTex);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, dryArtwork.canopyTex);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, artwork.canopyTex);
+    gl.uniform1i(B.U.u_tex, 0);
+    gl.uniform1i(B.U.u_dryTex, 1);
+    gl.uniform1i(B.U.u_mask, 2);
+    gl.uniform4f(B.U.u_rect, x * dpr, rectY, w * dpr, h * dpr);
+    gl.uniform2f(B.U.u_size, gl.canvas.width, gl.canvas.height);
+    gl.uniform2f(B.U.u_srcSize, bambooSourceW, bambooSourceH);
+    gl.uniform2f(B.U.u_texelStep, 1 / bambooSourceW, 1 / bambooSourceH);
+    gl.uniform1f(B.U.u_pieceId, 0);
+    gl.uniform2f(B.U.u_pivot, 0, 0);
+    gl.uniform1f(B.U.u_time, elapsed);
+    gl.uniform1f(B.U.u_archBend, curArchBend);
+    gl.uniform1f(B.U.u_lowBend, curLowBend);
+    gl.uniform1f(B.U.u_trunkLean, curTrunkLean);
+    gl.uniform1f(B.U.u_rain, rainWet);
+    gl.uniform1f(B.U.u_snowMode, snowMode);
+    gl.uniform1f(B.U.u_snowCover, snowCover);
+    gl.uniform1f(B.U.u_sprayShed, backboneShed);
+    gl.uniform1f(B.U.u_dusk, duskMode);
+    gl.uniform1f(B.U.u_night, nightMode);
+    gl.uniform1f(B.U.u_lightOn, lightFlag);
+    gl.uniform1f(B.U.u_seed, 0.0);
+    gl.drawArrays(gl.TRIANGLES, 0, G.backboneGrid.count);
 
-    const U = G.U;
-    gl.uniform1i(U.u_tex, 0);
-    gl.uniform1i(U.u_dryTex, 1);
-    gl.uniform4f(U.u_rect, x * dpr, (y || 0) * dpr, w * dpr, h * dpr);
-    gl.uniform2f(U.u_size, gl.canvas.width, gl.canvas.height);
-    gl.uniform2f(U.u_srcSize, bambooSourceW, bambooSourceH);
-    gl.uniform2f(U.u_texelStep, 1 / bambooSourceW, 1 / bambooSourceH);
-    gl.uniform4f(U.u_archState, arch.q1, arch.q2, arch.qx, arch.windBend);
-    gl.uniform4f(U.u_lowState, low.q1, low.q2, low.qx, low.windBend);
-    gl.uniform2f(U.u_trunkState, trunk.q - (bends[2] * 28), Math.abs(trunk.q) * 0.08);
-    gl.uniform4f(U.u_dent0, dents[0].s, dents[0].amp, dents[0].wArch, dents[0].wLow);
-    gl.uniform4f(U.u_dent1, dents[1].s, dents[1].amp, dents[1].wArch, dents[1].wLow);
-    gl.uniform1f(U.u_time, elapsed);
-    gl.uniform1f(U.u_rustle, lastRustle);
-    gl.uniform1f(U.u_rain, rainWet);
-    gl.uniform1f(U.u_snowMode, Number(mode === 'snow' && Boolean(artwork.snowTex)));
-    gl.uniform1f(U.u_snowCover, snowCover);
-    gl.uniform3f(U.u_shedInfo, shedSpot.u, shedSpot.v, shedSpot.amount);
-    gl.uniform2f(U.u_beamShed, arch.shed, low.shed);
-    gl.uniform1f(U.u_dusk, Number(mode === 'dusk'));
-    gl.uniform1f(U.u_night, Number(mode === 'night'));
-    gl.uniform1f(U.u_lightOn, Number(lightOn));
+    // 2. Draw all 11 individual bamboo twigs with exact clamped cantilever kinematics
+    const P = G.twig;
+    gl.useProgram(P.prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, G.twigGrid.buf);
+    gl.enableVertexAttribArray(P.attr);
+    gl.vertexAttribPointer(P.attr, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform1i(P.U.u_tex, 0);
+    gl.uniform1i(P.U.u_dryTex, 1);
+    gl.uniform1i(P.U.u_mask, 2);
+    gl.uniform4f(P.U.u_rect, x * dpr, rectY, w * dpr, h * dpr);
+    gl.uniform2f(P.U.u_size, gl.canvas.width, gl.canvas.height);
+    gl.uniform2f(P.U.u_srcSize, bambooSourceW, bambooSourceH);
+    gl.uniform2f(P.U.u_texelStep, 1 / bambooSourceW, 1 / bambooSourceH);
+    gl.uniform1f(P.U.u_time, elapsed);
+    gl.uniform1f(P.U.u_rain, rainWet);
+    gl.uniform1f(P.U.u_snowMode, snowMode);
+    gl.uniform1f(P.U.u_snowCover, snowCover);
+    gl.uniform1f(P.U.u_dusk, duskMode);
+    gl.uniform1f(P.U.u_night, nightMode);
+    gl.uniform1f(P.U.u_lightOn, lightFlag);
 
-    gl.drawArrays(gl.TRIANGLES, 0, G.count);
+    for (const t of twigs) {
+      gl.uniform1f(P.U.u_pieceId, t.id);
+      gl.uniform4f(P.U.u_bbox, t.bbox[0], t.bbox[1], t.bbox[2], t.bbox[3]);
+      gl.uniform2f(P.U.u_pivot, t.pivot[0], t.pivot[1]);
+      gl.uniform2f(P.U.u_attach, t.liveX, t.liveY);
+      gl.uniform2f(P.U.u_stemDir, t.stemDir[0], t.stemDir[1]);
+      gl.uniform1f(P.U.u_stemLen, t.stemLen);
+      gl.uniform1f(P.U.u_angle, t.angle + t.windAngle);
+      gl.uniform1f(P.U.u_angle2, t.angle2);
+      gl.uniform1f(P.U.u_sprayShed, t.snowShed);
+      gl.uniform1f(P.U.u_seed, t.index * 1.93);
+      gl.drawArrays(gl.TRIANGLES, 0, G.twigGrid.count);
+    }
   }
 
   function weatherPosition(site, scene) {
     if (!site || !scene) return [0, 0];
-    const [dx, dy] = evalDisplacement(site.px, site.py);
-    return [scene.x + (site.px + dx) / bambooSourceW * scene.w, (scene.y || 0) + (site.py + dy) / bambooSourceH * scene.h];
+    let best = null, bestD = Infinity;
+    for (const t of twigs) {
+      const [d] = distToSegment(site.px, site.py, t.pivot[0], t.pivot[1], t.tip[0], t.tip[1]);
+      if (d < bestD) { bestD = d; best = t; }
+    }
+    const [ox, oy] = best ? evalTwigPoint(best, site.px, site.py) : [site.px, site.py];
+    return [scene.x + ox / bambooSourceW * scene.w, (scene.y || 0) + oy / bambooSourceH * scene.h];
   }
 
   function getLiveSites() {
-    return tipSites.map((s) => ({
-      ...s,
-      sprayIdx: s.idx,
-      px: s.tipX, py: s.tipY,
-      x: s.tipX / bambooSourceW,
-      y: s.tipY / bambooSourceH,
+    return twigs.map((t) => ({
+      ...t,
+      sprayIdx: t.index,
+      px: t.tipX, py: t.tipY,
+      x: t.tipX / bambooSourceW,
+      y: t.tipY / bambooSourceH,
     }));
   }
 
   return {
-    sprays: tipSites,
-    tipSites,
-    canopySites: tipSites,
+    sprays: twigs,
+    tipSites: twigs,
+    canopySites: twigs,
     getLiveSites,
     move, step, stepSnow, takeSnowBursts, takeRelease, clear,
-    renderGL, weatherPosition, evalDisplacement,
+    renderGL, weatherPosition, evalTwigPoint,
     forgetPointer() { previous = null; },
     get active() { return active || Boolean(queuedRelease); },
-    get hasSnowShed() { return arch.shed > 0.002 || low.shed > 0.002 || shedSpot.amount > 0.002; },
+    get hasSnowShed() { return twigs.some((t) => t.snowShed > 0.002); },
   };
 }
