@@ -15,13 +15,15 @@
 
 ## 安装
 
-需要 DSH `^0.3.0-rc.1` 与 Node.js 22 及以上版本。仓库包含源码与素材，构建产物不纳入版本控制。
+需要 DSH `^0.3.0-rc.1` 与 Node.js 22 及以上版本。仓库本身可直接作为插件安装：在 DSH 插件设置中添加 `github:Krishnna2725/dsh-tree`，或选择本地目录安装。
+
+修改源码后重新生成运行时文件与本地 bundle：
 
 ```sh
 node scripts/build-plugin.mjs
 ```
 
-在 DSH 的「设置 → 插件」中选择从本地 bundle 安装，指向 `dist/dsh-tree/`，然后按界面提示重新载入插件。生成的是自包含 bundle，包含客户端、Host 服务、天气 WebP 素材、语言文件与图标。
+也可以在 DSH 的「设置 → 插件」中选择从本地 bundle 安装，指向 `dist/dsh-tree/`。构建会同时更新仓库根目录的 `package.json`、`cordis.patch.yml`、`lib/` 和 `locale/`，提交源码时请一并提交这些文件。
 
 ## 数据与隐私
 

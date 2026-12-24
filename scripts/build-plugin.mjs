@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-// Build the local DSH bundle in dist/dsh-tree.
-// The generated artifact is self-contained: host routes, artwork, locale,
-// metadata, and one browser bundle holding the theme + tree engine + UI.
+// Build the local DSH bundle in dist/dsh-tree, and refresh the generated
+// runtime files beside the source so the GitHub repository is installable too.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -114,7 +113,6 @@ client = client.replace('/*__CSS__*/', () => `const CSS = ${JSON.stringify(css)}
 const packageJson = {
   name: 'dsh-tree',
   version: '0.1.0',
-  private: true,
   description: 'A living watercolor tree for DeepSeek Harness: five scenes driven by live weather, local time and your theme.',
   type: 'module',
   main: './src/plugin/host/index.js',
@@ -179,6 +177,22 @@ const pluginReadme = `# 一棵树 · dsh-tree
 `
 
 // ---- write -----------------------------------------------------------------
+const rootArtifacts = {
+  'package.json': JSON.stringify(packageJson, null, 2) + '\n',
+  'cordis.patch.yml': patch,
+  'lib/client.js': client,
+  'locale/zh.json': JSON.stringify(localeZh, null, 2) + '\n',
+  'locale/en.json': JSON.stringify(localeEn, null, 2) + '\n',
+}
+
+// The source tree supplies src/plugin, assets/plugin, theme.js and icon.svg.
+// Only generated files are written here, so a GitHub install needs no build.
+for (const [file, contents] of Object.entries(rootArtifacts)) {
+  const destination = rel(file)
+  fs.mkdirSync(path.dirname(destination), { recursive: true })
+  fs.writeFileSync(destination, contents)
+}
+
 const hostDir = path.join(outDir, 'src', 'plugin', 'host')
 fs.mkdirSync(hostDir, { recursive: true })
 copy('src/plugin/host', 'src/plugin/host')
@@ -190,7 +204,7 @@ fs.mkdirSync(path.join(outDir, 'locale'), { recursive: true })
 fs.writeFileSync(path.join(outDir, 'lib', 'client.js'), client)
 fs.writeFileSync(path.join(outDir, 'locale', 'zh.json'), JSON.stringify(localeZh, null, 2) + '\n')
 fs.writeFileSync(path.join(outDir, 'locale', 'en.json'), JSON.stringify(localeEn, null, 2) + '\n')
-fs.writeFileSync(path.join(outDir, 'package.json'), JSON.stringify(packageJson, null, 2) + '\n')
+fs.writeFileSync(path.join(outDir, 'package.json'), rootArtifacts['package.json'])
 fs.writeFileSync(path.join(outDir, 'cordis.patch.yml'), patch)
 fs.writeFileSync(path.join(outDir, 'README.md'), pluginReadme)
 fs.writeFileSync(path.join(outDir, 'src', 'plugin', 'host', 'package.json'), JSON.stringify({

@@ -1,0 +1,39 @@
+{
+  "name": "dsh-tree",
+  "version": "0.1.0",
+  "description": "A living watercolor tree for DeepSeek Harness: five scenes driven by live weather, local time and your theme.",
+  "type": "module",
+  "main": "./src/plugin/host/index.js",
+  "exports": {
+    ".": "./src/plugin/host/index.js",
+    "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src/plugin",
+    "lib",
+    "assets/plugin",
+    "locale/*.json",
+    "icon.svg",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    }
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.1"
+  }
+}
