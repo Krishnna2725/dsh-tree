@@ -4,6 +4,14 @@
 
 树是悬浮装饰，不占用页面布局，左键操作可穿透到下方内容；右键点击树可打开快捷菜单。
 
+## 截图
+
+| 秋枫 · 晴朗 | 秋枫 · 下雨 | 秋枫 · 下雪 |
+| --- | --- | --- |
+| ![秋枫在晴朗界面中飘落红叶](assets/screenshots/01-maple-clear.png) | ![秋枫与雨天界面](assets/screenshots/02-maple-rain.png) | ![秋枫枝头覆雪](assets/screenshots/03-maple-snow.png) |
+| **青竹 · 日间** | **青竹 · 月夜** | |
+| ![日间的青竹与浅色界面](assets/screenshots/04-bamboo-day.png) | ![月夜下的青竹与深色界面](assets/screenshots/05-bamboo-night.png) | |
+
 ## 功能
 
 - **树种与天气**：支持**秋枫**与**青竹**，提供晴朗、下雨、下雪、晚霞、月夜五套场景。开启「跟随实况」后，雨雪优先，其余天气按当地日出日落与时间选择晴朗、晚霞或月夜；关闭后可在菜单或设置中手动选景。
