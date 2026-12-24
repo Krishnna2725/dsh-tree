@@ -9,8 +9,8 @@
 | 秋枫 · 晴朗 | 秋枫 · 下雨 | 秋枫 · 下雪 |
 | --- | --- | --- |
 | ![秋枫在晴朗界面中飘落红叶](assets/screenshots/01-maple-clear.png) | ![秋枫与雨天界面](assets/screenshots/02-maple-rain.png) | ![秋枫枝头覆雪](assets/screenshots/03-maple-snow.png) |
-| **青竹 · 日间** | **青竹 · 月夜** | |
-| ![日间的青竹与浅色界面](assets/screenshots/04-bamboo-day.png) | ![月夜下的青竹与深色界面](assets/screenshots/05-bamboo-night.png) | |
+| **青竹 · 日间** | **青竹 · 月夜** | **青竹 · 雪夜** |
+| ![日间的青竹与浅色界面](assets/screenshots/04-bamboo-day.png) | ![金色圆月下的青竹与深色界面](assets/screenshots/05-bamboo-moon.png) | ![飘雪夜色中的青竹与深色界面](assets/screenshots/06-bamboo-snow.png) |
 
 ## 功能
 
