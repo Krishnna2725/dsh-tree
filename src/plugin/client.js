@@ -77,6 +77,10 @@ window.__ModuleLoader__.load({
         'tree.bamboo': '青竹',
         'follow': '跟随实况',
         'followNote': '按实况天气和当地昼夜自动切景；关闭后可手动选景。',
+        'followHelp': '跟随实况说明',
+        'sunriseAt': '日出 {time}',
+        'sunsetAt': '日落 {time}',
+        'sunTimesUnavailable': '暂无日出日落时间',
         'showTree': '显示一棵树',
         'showTreeNote': '仅隐藏树，界面配色不受影响。',
         'font': '界面字体',
@@ -137,6 +141,10 @@ window.__ModuleLoader__.load({
         'tree.bamboo': 'Bamboo',
         'follow': 'Follow live weather',
         'followNote': 'Switch scenes automatically from live weather and local daylight. Turn it off to choose a scene yourself.',
+        'followHelp': 'About following live weather',
+        'sunriseAt': 'Sunrise {time}',
+        'sunsetAt': 'Sunset {time}',
+        'sunTimesUnavailable': 'Sunrise and sunset unavailable',
         'showTree': 'Show tree',
         'showTreeNote': 'Hides the tree only; interface colors stay the same.',
         'font': 'Interface font',
@@ -372,9 +380,11 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function formatClock(timestamp) {
+    function formatClock(timestamp, timeZone) {
       try {
-        return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date(timestamp))
+        const options = { hour: '2-digit', minute: '2-digit' }
+        if (timeZone) options.timeZone = timeZone
+        return new Intl.DateTimeFormat(undefined, options).format(new Date(timestamp))
       } catch (error) {
         const date = new Date(timestamp)
         return String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0')
@@ -841,7 +851,9 @@ window.__ModuleLoader__.load({
 
     function ContextMenu({ rt, snapshot, t, menu, close, adjusting, onAdjust, onReset, onFinish }) {
       const ref = useRef(null)
+      const helpRef = useRef(null)
       const [position, setPosition] = useState({ left: menu.x, top: menu.y })
+      const [helpTooltip, setHelpTooltip] = useState(null)
       const state = snapshot.state
       const busy = Boolean(snapshot.busy)
       const controlsDisabled = !state || busy
@@ -873,7 +885,10 @@ window.__ModuleLoader__.load({
         function onBlur() { close() }
         function onResize() { close() }
         function onScroll(event) {
-          if (ref.current && event.target instanceof Node && ref.current.contains(event.target)) return
+          if (ref.current && event.target instanceof Node && ref.current.contains(event.target)) {
+            setHelpTooltip(null)
+            return
+          }
           close()
         }
         window.addEventListener('pointerdown', onPointerDown, true)
@@ -894,14 +909,58 @@ window.__ModuleLoader__.load({
         void rt.store.setPreferences({ scene })
       }
 
-      return h('div', {
-        ref,
-        className: 'wc-menu',
-        role: 'dialog',
-        'aria-label': t('nav'),
-        tabIndex: -1,
-        style: { left: position.left + 'px', top: position.top + 'px' },
-      }, [
+      function showFollowTooltip() {
+        const node = helpRef.current
+        if (!node) return
+        const rect = node.getBoundingClientRect()
+        const above = rect.bottom + 92 > window.innerHeight
+        setHelpTooltip({
+          left: Math.min(Math.max(8, rect.left - 8), Math.max(8, window.innerWidth - 296)),
+          top: above ? rect.top - 8 : rect.bottom + 8,
+          above,
+        })
+      }
+
+      function hideFollowTooltip() {
+        setHelpTooltip(null)
+      }
+
+      const location = state && state.location
+      const weather = state && state.weather
+      let weatherSummary = null
+      if (state) {
+        let condition = t('noWeatherData')
+        if (weather) {
+          const parts = []
+          if (weather.label) parts.push(weather.label)
+          if (Number.isFinite(weather.temperature)) parts.push(Math.round(weather.temperature) + '°C')
+          if (parts.length) condition = parts.join(' ')
+        }
+        const hasSun = Boolean(location && state.sun
+          && Number.isFinite(state.sun.sunrise) && Number.isFinite(state.sun.sunset))
+        weatherSummary = h('div', { className: 'wc-menu-weather' }, [
+          h('div', { className: 'wc-menu-weather-main' }, [
+            h('span', { className: 'wc-menu-weather-place' }, location ? locationLabel(location, t) : t('noLocationShort')),
+            h('span', { className: 'wc-menu-weather-value' }, condition),
+          ]),
+          hasSun
+            ? h('div', { className: 'wc-menu-weather-sun' }, [
+                h('span', null, t('sunriseAt', { time: formatClock(state.sun.sunrise, location.timezone) })),
+                h('span', null, t('sunsetAt', { time: formatClock(state.sun.sunset, location.timezone) })),
+              ])
+            : location ? h('div', { className: 'wc-menu-weather-sun' }, t('sunTimesUnavailable')) : null,
+        ])
+      }
+
+      return h(React.Fragment, null,
+        h('div', {
+          ref,
+          className: 'wc-menu',
+          role: 'dialog',
+          'aria-label': t('nav'),
+          tabIndex: -1,
+          style: { left: position.left + 'px', top: position.top + 'px' },
+        }, [
         h('div', { className: 'wc-menu-head' }, [
           h('span', { className: 'wc-menu-title' }, t('nav')),
           h('button', { type: 'button', className: 'wc-menu-x', 'aria-label': t('close'), onClick: close }, '×'),
@@ -916,8 +975,20 @@ window.__ModuleLoader__.load({
         h('div', { className: 'wc-divider' }),
         h('div', { className: 'wc-menu-row' }, [
           h('div', { className: 'wc-row-text' }, [
-            h('span', { id: 'wc-menu-follow-label', className: 'wc-label' }, t('follow')),
-            h('p', { className: 'wc-note' }, t('followNote')),
+            h('span', { className: 'wc-menu-follow-line' }, [
+              h('span', { id: 'wc-menu-follow-label', className: 'wc-label' }, t('follow')),
+              h('button', {
+                ref: helpRef,
+                type: 'button',
+                className: 'wc-help',
+                'aria-label': t('followHelp'),
+                'aria-describedby': helpTooltip ? 'wc-follow-tooltip' : undefined,
+                onPointerEnter: showFollowTooltip,
+                onPointerLeave: hideFollowTooltip,
+                onFocus: showFollowTooltip,
+                onBlur: hideFollowTooltip,
+              }, '?'),
+            ]),
           ]),
           h(Toggle, {
             checked: preferences.follow,
@@ -926,6 +997,7 @@ window.__ModuleLoader__.load({
             onChange: (next) => { void rt.store.setPreferences({ follow: next }) },
           }),
         ]),
+        weatherSummary,
         h('div', { className: 'wc-divider' }),
         h('div', { className: 'wc-between' }, [
           h('span', { className: 'wc-label' }, t('scene')),
@@ -981,7 +1053,13 @@ window.__ModuleLoader__.load({
           }, t('resetTreeLayout')),
         ]),
         snapshot.error ? h('p', { className: 'wc-menu-error', role: 'alert' }, snapshot.error) : null,
-      ])
+      ]),
+      helpTooltip ? h('div', {
+        id: 'wc-follow-tooltip',
+        className: 'wc-menu-tooltip' + (helpTooltip.above ? ' is-above' : ''),
+        role: 'tooltip',
+        style: { left: helpTooltip.left + 'px', top: helpTooltip.top + 'px' },
+      }, t('followNote')) : null)
     }
 
     function TreeAdjuster({ rt, frame, onFrame, onFinish, t }) {

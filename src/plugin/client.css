@@ -466,6 +466,7 @@ html[data-dsh-tree-font] :is(.cm-editor, .cm-scroller, .monaco-editor, [class*="
 .wc-layer .wc-menu {
   position: fixed;
   z-index: 100;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -522,6 +523,100 @@ html[data-dsh-tree-font] :is(.cm-editor, .cm-scroller, .monaco-editor, [class*="
 .wc-menu .wc-menu-x:hover {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
+}
+
+.wc-menu .wc-menu-follow-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wc-menu .wc-help {
+  appearance: none;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  font: inherit;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.wc-menu .wc-help:hover {
+  border-color: var(--dsw-alias-border-l3);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.wc-menu .wc-menu-weather {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: -4px;
+  padding: 7px 9px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-1);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.wc-menu .wc-menu-weather-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  min-width: 0;
+}
+
+.wc-menu .wc-menu-weather-place {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.wc-menu .wc-menu-weather-value {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.wc-menu .wc-menu-weather-sun {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 10px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.wc-layer .wc-menu-tooltip {
+  position: fixed;
+  z-index: 110;
+  box-sizing: border-box;
+  width: min(288px, calc(100vw - 16px));
+  padding: 8px 11px;
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: 10px;
+  background: var(--dsw-alias-toast-bg, rgba(28, 30, 36, 0.94));
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+  color: var(--dsw-alias-toast-label, #fffdf9);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.wc-layer .wc-menu-tooltip.is-above {
+  transform: translateY(-100%);
 }
 
 .wc-menu .wc-menu-error {
